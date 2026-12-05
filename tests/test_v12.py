@@ -1,0 +1,102 @@
+"""v1.2.0: background monitor rules, settings, start with Windows."""
+
+import os
+import unittest
+from collections import namedtuple
+
+from spacesweep import background, winapi
+
+from .test_core import TempCase
+
+Usage = namedtuple("Usage", "total used free")
+GB = 1024 ** 3
+
+
+def dock(speed="high", ss=True, did="USB\\VID_152D&PID_1561\\X"):
+    return {"id": did, "vid": "152D", "pid": "1561", "bridge": "JMicron", "speed": speed, "ss_capable": ss}
+
+
+class MonitorRuleTests(TempCase):
+    def test_usb2_once_per_cooldown(self):
+        m = background.Monitor()
+        first = m.usb_step([dock()], 1000)
+        self.assertEqual([n["kind"] for n in first], ["usb2"])
+        self.assertEqual(first[0]["page"], "usb")
+        self.assertEqual(m.usb_step([dock()], 1010), [])
+        self.assertEqual([n["kind"] for n in m.usb_step([dock()], 1000 + 3601)], ["usb2"])
+
+    def test_cooldowns_survive_restart(self):
+        m = background.Monitor()
+        m.usb_step([dock()], 1000)
+        again = background.Monitor(m.last)
+        self.assertEqual(again.usb_step([dock()], 1100), [])
+
+    def test_usb3_and_usb2_only_devices_are_quiet(self):
+        m = background.Monitor()
+        self.assertEqual(m.usb_step([dock("super")], 1000), [])
+        self.assertEqual(m.usb_step([dock("high", ss=False, did="other")], 1000), [])
+
+    def test_flapping_dock(self):
+        m = background.Monitor()
+        now = 1000
+        kinds = []
+        for _ in range(3):
+            kinds += [n["kind"] for n in m.usb_step([dock("super")], now)]
+            kinds += [n["kind"] for n in m.usb_step([], now + 5)]
+            now += 60
+        kinds += [n["kind"] for n in m.usb_step([dock("super")], now)]
+        self.assertEqual(kinds, ["unstable"])
+
+    def test_slow_reconnects_are_not_flapping(self):
+        m = background.Monitor()
+        now, kinds = 1000, []
+        for _ in range(4):
+            kinds += [n["kind"] for n in m.usb_step([dock("super")], now)]
+            kinds += [n["kind"] for n in m.usb_step([], now + 5)]
+            now += 700
+        self.assertEqual(kinds, [])
+
+    def test_disk_errors(self):
+        m = background.Monitor()
+        quiet = {"by_disk": {6: {"errors": 1, "retries": 0, "removed": 0, "last": None}}, "unmapped": 0}
+        self.assertEqual(m.events_step(quiet, 1000), [])
+        loud = {"by_disk": {6: {"errors": 4, "retries": 1, "removed": 0, "last": None}}, "unmapped": 2}
+        out = m.events_step(loud, 1000)
+        self.assertEqual(len(out), 1)
+        self.assertIn("7", out[0]["body"])
+        self.assertEqual(m.events_step(loud, 1500), [])
+
+    def test_low_space(self):
+        m = background.Monitor()
+        s = {"space_gb": 5, "space_percent": 10}
+        self.assertEqual(m.space_step("C:\\", Usage(500 * GB, 400 * GB, 100 * GB), s, 0), [])
+        low = m.space_step("C:\\", Usage(500 * GB, 499 * GB, GB), s, 0)
+        self.assertEqual((low[0]["kind"], low[0]["page"]), ("space", "cleanup"))
+        self.assertEqual(m.space_step("C:\\", Usage(500 * GB, 499 * GB, GB), s, 3600), [])
+
+
+class BackgroundSettingsTests(TempCase):
+    def test_defaults_and_validation(self):
+        s = background.get_settings()
+        self.assertTrue(s["tray"])
+        s = background.save_settings({"tray": False, "space_gb": 9999, "bogus": 1})
+        self.assertFalse(s["tray"])
+        self.assertEqual(s["space_gb"], 500)
+        self.assertNotIn("bogus", s)
+
+    def test_startup_command_starts_in_tray(self):
+        self.assertTrue(background.startup_command().endswith("--tray"))
+
+    @unittest.skipUnless(winapi.IS_WINDOWS and os.environ.get("SPACESWEEP_TEST_REGISTRY"),
+                         "set SPACESWEEP_TEST_REGISTRY=1 to write a test value under HKCU Run")
+    def test_startup_registry_roundtrip(self):
+        name = "SpaceSweep-test"
+        try:
+            self.assertTrue(background.set_startup(True, name, '"x.exe" --tray'))
+            self.assertTrue(background.startup_enabled(name))
+        finally:
+            self.assertFalse(background.set_startup(False, name))
+
+
+if __name__ == "__main__":
+    unittest.main()

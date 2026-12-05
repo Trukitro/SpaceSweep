@@ -36,6 +36,8 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 PrivilegesRequired=lowest
 ArchitecturesInstallIn64BitMode=x64compatible
 LicenseFile=..\LICENSE
+; SpaceSweep may be running hidden in the tray: close it to update (Restart Manager).
+CloseApplications=force
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
@@ -55,6 +57,8 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
+Filename: "taskkill.exe"; Parameters: "/IM SpaceSweep.exe /F"; Flags: runhidden; RunOnceId: "StopApp"
+Filename: "reg.exe"; Parameters: "delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\Run"" /v SpaceSweep /f"; Flags: runhidden; RunOnceId: "DelRun"
 Filename: "schtasks.exe"; Parameters: "/Delete /F /TN ""SpaceSweep - Daily check"""; Flags: runhidden; RunOnceId: "DelCheck"
 Filename: "schtasks.exe"; Parameters: "/Delete /F /TN ""SpaceSweep - Weekly clean"""; Flags: runhidden; RunOnceId: "DelClean"
 Filename: "reg.exe"; Parameters: "delete ""HKCU\Software\Classes\Directory\shell\SpaceSweep"" /f"; Flags: runhidden; RunOnceId: "DelMenuDir"

@@ -206,6 +206,12 @@ def disk_events(days=30):
     return summarize_events(_ps(EVENTS_PS % days, timeout=90) or [])
 
 
+def recent_events(minutes=10):
+    """Disk/USB storage errors of the last few minutes (for the background monitor)."""
+    ps = EVENTS_PS.replace("AddDays(-%d)", "AddMinutes(-%d)") % minutes
+    return summarize_events(_ps(ps, timeout=30) or [])
+
+
 def selective_suspend():
     """USB selective suspend in the active power plan: {"ac": bool, "dc": bool} or None if unknown."""
     rc, out = winapi.run_hidden(["powercfg", "/q", "SCHEME_CURRENT", "2a737441-1930-4402-8d77-b2bebba308a3",

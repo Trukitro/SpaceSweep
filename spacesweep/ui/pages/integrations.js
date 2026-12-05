@@ -118,10 +118,11 @@ PAGE_ENTER.auto = async () => {
   try { S.ig.shell = await api("shellmenu_status"); } catch (e) { S.ig.shell = { installed: false }; }
   renderShellCard();
 };
-BOOT_HOOKS.push(async () => {
+async function openStartupPath() {
   const p = await api("startup_path").catch(() => null);
   if (p) {
     toast(t("intg.opening", { path: pp(p) }));
     S.ex.root = p; S.ex.summary = null; renderExplorer(); go("explorer"); explorerScan();
   }
-});
+}
+BOOT_HOOKS.push(openStartupPath);

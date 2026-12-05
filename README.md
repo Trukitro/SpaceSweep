@@ -70,6 +70,7 @@ It's a small native window (pywebview + HTML/CSS/JS) on top of a pure-Python eng
   - a daily low-space notification;
   - a weekly safe cleanup, optionally including old Recycle Bin items;
   - Downloads rules.
+- **In the background**: closing the window keeps SpaceSweep in the notification area, optionally starting with Windows. It warns you about USB docks on USB 2 or disconnecting, new disk errors, and low space on C:.
 - **Explorer right-click**: *Analyze with SpaceSweep* on folders and drives (optional).
 - **What's new**: the changelog inside the app, a summary after each update, and an optional daily check for new versions.
 
@@ -142,6 +143,7 @@ spacesweep/
   jobs.py         background jobs with progress and cancel    server.py      --browser mode (localhost + token)
   imaging.py      PNG/ICO without Pillow                      CHANGELOG.md   shown on the What's new page
   usbdisks.py     USB docks: hub-port speed, path, events     bench.py       uncached disk speed test
+  tray.py         notification-area icon, single instance     background.py  start with Windows, monitor + notices
   ui/             index.html, app.css, app.js, i18n.js, logo.svg, pages/*.js
 tests/            unit tests (temp folders only)       tools/   make_icon.py, screenshots.py
 installer/        Inno Setup script                    packaging/winget/   winget manifests

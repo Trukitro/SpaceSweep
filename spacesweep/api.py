@@ -18,6 +18,7 @@ class Api:
         self._jobs = JobManager()
         self._window = None
         self._startup_path = None
+        self._desktop = None
 
     # ------------------------------------------------------------ app
     def info(self):
@@ -244,6 +245,28 @@ class Api:
     def duplicates_hardlink(self, pairs):
         pairs = [(str(d), str(k)) for d, k in pairs]
         return self._jobs.start("hardlink", duplicates.hardlink, pairs)
+
+    # ------------------------------------------------------------ background (tray, start with Windows, notices)
+    def background_get(self):
+        from . import background
+        mon = self._desktop.monitor if self._desktop else None
+        return {"settings": background.get_settings(), "running": bool(self._desktop and self._desktop.tray),
+                "notices": background.notices()[:20], "status": mon.summary() if mon else None}
+
+    def background_set(self, data):
+        from . import background
+        background.save_settings(data)
+        return self.background_get()
+
+    def background_test(self):
+        from . import background
+        title, body = background.text("back_t"), background.text("back_b")
+        if self._desktop:
+            self._desktop.notify(title, body)
+        else:
+            from .automation import notify
+            notify(title, body)
+        return True
 
     def shellmenu_status(self):
         from . import shellmenu

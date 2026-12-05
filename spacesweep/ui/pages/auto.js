@@ -55,7 +55,7 @@ function renderAuto() {
     return `<div class="row"><span class="badge ${info ? "b-safe" : "b-muted"}">${info ? icon("check") : ""}${label}</span>
       <span class="small muted">${info ? t("auto.next", { t: info.next_run }) : t("auto.off")}</span></div>`;
   };
-  el.innerHTML += `
+  el.innerHTML += `<div id="bgCard"></div>
     <div class="card"><div class="row"><h2 class="grow">${icon("alert")}${t("auto.alert")}</h2>${toggle("auAlert", f.alert.enabled)}</div>
       <p class="lead">${t("auto.alert_d")}</p>
       <div class="row">${t("auto.percent")} ${numIn("auPct", f.alert.percent, 52)} ${t("auto.free_pct")} · ${t("auto.check_at")} ${timeIn("auAlertTime", f.alert.time)}
@@ -83,6 +83,7 @@ function renderAuto() {
     <div id="shellCard"></div>
     <div class="card"><h2>${icon("history")}${t("auto.log")}</h2>${autoLog()}</div>`;
   if (typeof renderShellCard === "function") renderShellCard();
+  if (typeof renderBgCard === "function") renderBgCard();
 }
 
 function autoLog() {

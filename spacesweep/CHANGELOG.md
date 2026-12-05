@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.0 — 2026-12-05
+
+- **Runs in the notification area**: closing the window keeps SpaceSweep next to the clock. Click the icon to open it; right-click for USB disks, Cleanup, *Start with Windows* and Quit. Opening SpaceSweep again just shows the running window.
+- **Start with Windows** (off by default): starts hidden in the notification area when you sign in. Per-user, no administrator needed. Toggle it on the Automatic page or in the tray menu; the choice is saved.
+- **Background notifications** while it runs:
+  - a USB dock connected at USB 2 although it supports USB 3;
+  - a dock that disconnects and reconnects 3 or more times in 10 minutes;
+  - new disk errors or retries in the System log;
+  - low space on the system drive (under 5 GB or 10% free).
+  Clicking a notification opens the right page. Each kind waits between repeats (from 30 minutes to 6 hours), even across restarts.
+- The tray icon's tooltip shows free space on C: and each dock's link speed.
+- The Automatic page has a new **In the background** card with these switches and the latest notices.
+- The installer closes a running SpaceSweep before updating, and the uninstaller removes the start-up entry.
+
 ## 1.1.0 — 2026-12-05
 
 - **USB disks** page for external disks and multi-bay docks. For each dock it shows:
