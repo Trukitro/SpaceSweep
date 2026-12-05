@@ -98,5 +98,40 @@ class BackgroundSettingsTests(TempCase):
             self.assertFalse(background.set_startup(False, name))
 
 
+class StuckDriveTests(unittest.TestCase):
+    def test_a_hung_drive_never_blocks_the_list(self):
+        import threading
+        import time
+        release = threading.Event()
+        real = winapi._probe
+
+        def probe(letter, root, system_drive, out):
+            if letter == "Z":
+                release.wait(30)  # like a USB disk that stopped answering
+                return
+            real(letter, root, system_drive, out)
+
+        orig_k32 = getattr(winapi, "_kernel32", None)
+        old_mask = orig_k32.GetLogicalDrives if winapi.IS_WINDOWS else None
+        try:
+            winapi._probe = probe
+            if winapi.IS_WINDOWS:
+                real_mask = old_mask()
+                winapi._kernel32 = type("K", (), {"GetLogicalDrives": staticmethod(lambda: real_mask | (1 << 25)),
+                                                  "GetDriveTypeW": winapi._kernel32.GetDriveTypeW,
+                                                  "GetVolumeInformationW": winapi._kernel32.GetVolumeInformationW})()
+            t0 = time.monotonic()
+            drives = winapi.list_drives(include_stuck=True)
+            self.assertLess(time.monotonic() - t0, winapi.PROBE_TIMEOUT + 2)
+            if winapi.IS_WINDOWS:
+                self.assertTrue(any(d["letter"] == "Z" and d.get("stuck") for d in drives))
+                self.assertFalse(any(d["letter"] == "Z" for d in winapi.list_drives()))
+        finally:
+            release.set()
+            winapi._probe = real
+            if winapi.IS_WINDOWS:
+                winapi._kernel32 = orig_k32
+
+
 if __name__ == "__main__":
     unittest.main()

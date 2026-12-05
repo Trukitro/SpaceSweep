@@ -48,9 +48,9 @@ class Api:
         return settings
 
     def drives(self):
-        drives = winapi.list_drives()
+        drives = winapi.list_drives(include_stuck=True)
         try:
-            history.log_free([d for d in drives if d["type"] == "fixed"])
+            history.log_free([d for d in drives if d["type"] == "fixed" and not d.get("stuck")])
         except OSError:
             pass
         return drives

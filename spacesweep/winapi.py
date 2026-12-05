@@ -9,6 +9,8 @@ import ctypes
 import os
 import shutil
 import string
+import time
+import threading
 import subprocess
 import sys
 import uuid
@@ -57,41 +59,74 @@ def relaunch_as_admin():
 _DRIVE_TYPES = {2: "removable", 3: "fixed", 4: "network", 5: "cdrom", 6: "ramdisk"}
 
 
-def list_drives():
-    drives = []
-    letters = []
+PROBE_TIMEOUT = 3.0
+_probes = {}      # letter -> thread still asking Windows about that drive
+_last_info = {}   # letter -> last good answer, shown while a drive doesn't respond
+_probe_lock = threading.Lock()
+
+
+def _probe(letter, root, system_drive, out):
+    kind, label, fs = "fixed", "", ""
+    if IS_WINDOWS:
+        kind = _DRIVE_TYPES.get(_kernel32.GetDriveTypeW(root), "unknown")
+        if kind == "cdrom":
+            out["skip"] = True
+            return
+        name_buf = ctypes.create_unicode_buffer(261)
+        fs_buf = ctypes.create_unicode_buffer(261)
+        if _kernel32.GetVolumeInformationW(root, name_buf, 261, None, None, None, fs_buf, 261):
+            label, fs = name_buf.value, fs_buf.value
+    try:
+        usage = shutil.disk_usage(root)
+    except OSError:
+        out["skip"] = True  # empty card reader, disconnected network share, ...
+        return
+    out["drive"] = {
+        "root": root, "letter": letter if IS_WINDOWS else "/", "label": label, "fs": fs, "type": kind,
+        "system": IS_WINDOWS and f"{letter}:" == system_drive,
+        "total": usage.total, "used": usage.used, "free": usage.free,
+    }
+
+
+def list_drives(include_stuck=False):
+    """Every drive with its size. Each drive is asked in its own thread with a timeout: a failing USB disk
+    can block Windows calls for minutes, and that must never freeze SpaceSweep. Drives that don't answer
+    are left out, or with include_stuck=True returned as {"stuck": True} with their last known sizes."""
     if IS_WINDOWS:
         mask = _kernel32.GetLogicalDrives()
         letters = [c for i, c in enumerate(string.ascii_uppercase) if mask >> i & 1]
     else:
         letters = ["/"]
     system_drive = os.environ.get("SystemDrive", "C:").rstrip("\\").upper()
-    for letter in letters:
-        root = f"{letter}:\\" if IS_WINDOWS else letter
-        kind, label, fs = "fixed", "", ""
-        if IS_WINDOWS:
-            kind = _DRIVE_TYPES.get(_kernel32.GetDriveTypeW(root), "unknown")
-            if kind == "cdrom":
+    jobs = []
+    with _probe_lock:
+        for letter in letters:
+            root = f"{letter}:\\" if IS_WINDOWS else letter
+            busy = _probes.get(letter)
+            if busy and busy[0].is_alive():
+                jobs.append((letter, root, None, busy[1]))  # still stuck from an earlier call: don't pile up threads
                 continue
-            name_buf = ctypes.create_unicode_buffer(261)
-            fs_buf = ctypes.create_unicode_buffer(261)
-            if _kernel32.GetVolumeInformationW(root, name_buf, 261, None, None, None, fs_buf, 261):
-                label, fs = name_buf.value, fs_buf.value
-        try:
-            usage = shutil.disk_usage(root)
-        except OSError:
-            continue  # empty card reader, disconnected network share, ...
-        drives.append({
-            "root": root,
-            "letter": letter if IS_WINDOWS else "/",
-            "label": label,
-            "fs": fs,
-            "type": kind,
-            "system": IS_WINDOWS and f"{letter}:" == system_drive,
-            "total": usage.total,
-            "used": usage.used,
-            "free": usage.free,
-        })
+            out = {}
+            t = threading.Thread(target=_probe, args=(letter, root, system_drive, out), daemon=True)
+            t.start()
+            _probes[letter] = (t, out)
+            jobs.append((letter, root, t, out))
+    deadline = time.monotonic() + PROBE_TIMEOUT
+    drives = []
+    for letter, root, t, out in jobs:
+        if t is not None:
+            t.join(max(0.0, deadline - time.monotonic()))
+        if "drive" in out and (t is None or not t.is_alive()):
+            _last_info[letter] = out["drive"]
+            drives.append(out["drive"])
+        elif out.get("skip"):
+            continue
+        elif include_stuck:
+            prev = _last_info.get(letter, {})
+            drives.append({"root": root, "letter": letter, "label": prev.get("label", ""), "fs": prev.get("fs", ""),
+                           "type": prev.get("type", "fixed"), "system": f"{letter}:" == system_drive,
+                           "total": prev.get("total", 0), "used": prev.get("used", 0), "free": prev.get("free", 0),
+                           "stuck": True})
     return drives
 
 

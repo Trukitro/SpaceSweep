@@ -208,9 +208,13 @@ function go(page) {
   if (PAGE_ENTER[page]) PAGE_ENTER[page]();
 }
 const PAGE_ENTER = {};
+function setDrives(all) {
+  S.stuck = (all || []).filter(d => d.stuck);
+  S.drives = (all || []).filter(d => !d.stuck);
+}
 async function loadDrives() {
   try {
-    S.drives = await api("drives");
+    setDrives(await api("drives"));
     renderHome();
     const sel = $("#clDrive");
     if (sel) renderCleanupStats();
@@ -218,6 +222,13 @@ async function loadDrives() {
 }
 
 /* ================================================================ Home */
+function stuckCard(d) {
+  return `<div class="drive"><div class="drive-top"><div class="drive-letter">${esc(d.letter)}:</div>
+      <div class="grow"><div class="drive-name">${esc(d.label || t("home.fixed"))}</div><div class="row small">
+        <span class="badge b-danger">${t("home.stuck")}</span></div></div></div>
+    <p class="small muted">${t("home.stuck_d")}</p>
+    <div class="row"><button class="btn sm" data-act="nav" data-page="usb">${icon("disk")}${t("usb.nav")}</button></div></div>`;
+}
 function driveCard(d) {
   const usedPct = d.total ? d.used / d.total : 0;
   const freePct = 1 - usedPct;
@@ -242,7 +253,7 @@ function renderHome() {
   $("#page-home").innerHTML = head(t("home.title"), t("home.sub"),
       I18N[S.lang].rep ? `<button class="btn" data-act="report">${icon("file")}${t("rep.btn")}</button>` : "") +
     `<div class="task hidden" id="repTask"></div><div id="homeHint"></div>` +
-    `<div class="section-title"><h3>${t("home.drives")}</h3></div><div class="drives">${S.drives.map(driveCard).join("")}</div>
+    `<div class="section-title"><h3>${t("home.drives")}</h3></div><div class="drives">${S.drives.map(driveCard).join("")}${(S.stuck || []).map(stuckCard).join("")}</div>
      <div class="section-title"><h3>${t("home.sections")}</h3></div>
      <div class="features">${feats.map(([p, ic, label]) => `<button class="feature" data-act="nav" data-page="${p}">${icon(ic)}
        <div><b>${t(label)}</b><span>${t("home.f_" + p)}</span></div></button>`).join("")}</div>`;
@@ -829,7 +840,8 @@ async function boot() {
     S.lang = S.info.lang;
     S.theme = S.info.theme || "system";
     applyTheme();
-    S.drives = await api("drives");
+    applyStatic();
+    try { setDrives(await api("drives")); } catch (e) { setDrives([]); console.error(e); }
     renderAll();
     BOOT_HOOKS.forEach(fn => { try { fn(); } catch (err) { console.error(err); } });
   } catch (e) {
@@ -837,4 +849,5 @@ async function boot() {
   }
 }
 if (NATIVE) window.addEventListener("pywebviewready", boot);
+else if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);  // after every pages/*.js
 else boot();

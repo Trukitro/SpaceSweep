@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1 — 2026-12-05
+
+- **Fix: the window stayed blank** when a drive stopped responding (for example a failing disk in a USB dock). Windows can block for minutes asking such a drive for its size, and SpaceSweep waited for it before drawing anything. Each drive is now asked separately with a 3-second limit. A drive that doesn't answer appears on Home as **Not responding**, and the rest of the app ignores it until it answers again.
+- The interface texts are drawn before the drive list loads.
+
 ## 1.2.0 — 2026-12-05
 
 - **Runs in the notification area**: closing the window keeps SpaceSweep next to the clock. Click the icon to open it; right-click for USB disks, Cleanup, *Start with Windows* and Quit. Opening SpaceSweep again just shows the running window.
