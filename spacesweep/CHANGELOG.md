@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0 — 2026-12-05
+
+- **Fast copy to the dock** (Dock Lab page): pick folders or files and a folder on a dock disk. SpaceSweep copies to one disk at a time with Windows' own copy engine: big files one after another without the cache, small files with several threads (2× faster than one by one), or packed into one uncompressed .zip (about 5× faster). It shows live MB/s against the speed Dock Lab measured for that disk, and the time left. Analyze first to see what will be copied and how long it should take.
+- Never overwrites or deletes: files already there and identical are skipped, files with the same name but different content are left alone and listed. If a copy is cancelled or cut off, copying again continues where it stopped. The PC does not go to sleep during a copy.
+- Honest limits: on a dock like the DS-4SSD the bays share one channel, so copying to two disks at once is not faster, and big files already go at the disk's maximum (about 65–115 MB/s on a 2.5" HDD).
+
 ## 1.3.1 — 2026-12-05
 
 - **Dock Lab** (new page, or `SpaceSweep --dock` for its own window): finds each USB dock, its bridge chip, whether it uses UASP and the real link speed (fix: a USB 3 link is no longer shown as USB 2 behind some hubs). Reads SMART per physical disk with the bundled smartmontools (needs administrator), keeps a local history and exports a JSON report. Old Windows disk errors are no longer blamed on whichever disk has that number now.

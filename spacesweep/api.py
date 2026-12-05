@@ -231,6 +231,34 @@ class Api:
         from . import transfermon
         return transfermon.export()
 
+    # ------------------------------------------------------------ fast copy to a dock (v1.4)
+    def pick_files(self):
+        if self._window is None:
+            return []
+        import webview
+        dialog = getattr(getattr(webview, "FileDialog", None), "OPEN", None)
+        if dialog is None:
+            dialog = webview.OPEN_DIALOG
+        return list(self._window.create_file_dialog(dialog, allow_multiple=True) or [])
+
+    def fastcopy_plan(self, sources, dest):
+        from . import fastcopy
+
+        def summary(job):
+            p = fastcopy.plan(list(sources), dest, job)
+            p.pop("items")
+            return p
+        return self._jobs.start("fastcopy-plan", summary)
+
+    def fastcopy_run(self, sources, dest, workers=4, pack_small=False):
+        from . import fastcopy
+        return self._jobs.start("fastcopy", fastcopy.run, list(sources), dest,
+                                max(1, min(8, int(workers))), bool(pack_small))
+
+    def fastcopy_history(self):
+        from . import fastcopy
+        return fastcopy.history()
+
     def dock_history(self):
         from . import dockdiag
         return dockdiag.history()
