@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0 — 2026-12-05
+
+- **USB disks** page for external disks and multi-bay docks. For each dock it shows:
+  - the speed the port really negotiated (USB 2 at 480 Mbps vs USB 3 at 5/10 Gbps), read from the hub itself;
+  - the full path of hubs between the dock and the PC, flagging the motherboard's internal USB 2 hub (the black ports);
+  - the driver mode (UASP or BOT), the dock chip, and every disk with its drive letter, size, free space and errors.
+- **Plain-language diagnosis with fixes**: USB 2 link, hub in between, disks that keep disconnecting right now, disk errors and retries from the last 30 days, the disk that has most of them, and how much bandwidth each disk gets when they share one cable.
+- **Port finder**: re-checks every 2 seconds while you move the cable, and says straight away whether the new port is USB 3.
+- **Speed test**: writes and reads a temporary file with the Windows cache bypassed, per disk or all at once (64 MB, 256 MB or 1 GB). The file is always deleted.
+- **USB selective suspend**: shows whether Windows may power down USB ports, and turns it off after you confirm.
+- **Move data onto USB disks** in *archive* mode: copy, verify, then free the source, with no junction left behind (safe if the dock is unplugged later; works on exFAT too). You are warned if the dock is unstable or on USB 2.
+- *Move to another drive* shows archived folders correctly.
+
 ## 1.0.0 — 2026-11-11
 
 First stable release.

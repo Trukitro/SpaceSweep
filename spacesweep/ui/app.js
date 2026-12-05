@@ -238,7 +238,7 @@ function renderHome() {
   const feats = [["plan", "check", "plan.nav"], ["cleanup", "sweep", "nav.cleanup"], ["compress", "package", "cmp.nav"], ["projects", "code", "proj.nav"], ["programs", "app", "prog.nav"],
     ["games", "game", "games.nav"], ["devtools", "brain", "dev.nav"], ["duplicates", "copy", "nav.duplicates"],
     ["photos", "image", "ph.nav"], ["recordings", "game", "rec.nav"], ["explorer", "pie", "nav.explorer"], ["history", "history", "hist.nav"],
-    ["downloads", "download", "nav.downloads"], ["folders", "folder", "nav.folders"], ["move", "disk", "mv.nav"], ["auto", "clock", "auto.nav"], ["news", "history", "news.nav"]];
+    ["downloads", "download", "nav.downloads"], ["folders", "folder", "nav.folders"], ["move", "disk", "mv.nav"], ["usb", "disk", "usb.nav"], ["auto", "clock", "auto.nav"], ["news", "history", "news.nav"]];
   $("#page-home").innerHTML = head(t("home.title"), t("home.sub"),
       I18N[S.lang].rep ? `<button class="btn" data-act="report">${icon("file")}${t("rep.btn")}</button>` : "") +
     `<div class="task hidden" id="repTask"></div><div id="homeHint"></div>` +

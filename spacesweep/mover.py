@@ -37,8 +37,12 @@ def _drive(path):
     return os.path.splitdrive(os.path.abspath(path))[0].upper()
 
 
-def check(src, dest_root):
-    """Return (size, files, target) or raise ValueError with a user-facing reason."""
+def check(src, dest_root, link=True):
+    """Return (size, files, target) or raise ValueError with a user-facing reason.
+
+    link=False ("archive") moves the data without leaving a junction: the right choice for USB disks,
+    which may be disconnected, and the only one for non-NTFS targets (exFAT/FAT32).
+    """
     src = os.path.abspath(src)
     if not os.path.isdir(src):
         raise ValueError("La carpeta no existe / folder not found")
@@ -52,7 +56,7 @@ def check(src, dest_root):
     if _drive(dest_root) == _drive(src):
         raise ValueError("Elige otro disco / pick a different drive")
     fs = _fs_type(_drive(dest_root) + "\\")
-    if winapi.IS_WINDOWS and fs.upper() != "NTFS":
+    if link and winapi.IS_WINDOWS and fs.upper() != "NTFS":
         raise ValueError(f"El disco destino es {fs or '?'}; los enlaces necesitan NTFS / target must be NTFS")
     size, files = fsutil.dir_size(long_path(src))
     if shutil.disk_usage(_drive(dest_root) + "\\").free < size + MARGIN:
@@ -95,9 +99,9 @@ def _make_junction(link, target):
         raise OSError(f"mklink failed: {out.strip()}")
 
 
-def move(job, src, dest_root):
+def move(job, src, dest_root, link=True):
     src = os.path.abspath(src)
-    size, files, target = check(src, dest_root)
+    size, files, target = check(src, dest_root, link)
     if _has_links(src):
         raise ValueError("La carpeta contiene enlaces; no se mueve por seguridad / folder contains links")
     probe = src + ".spacesweep-locktest"
@@ -117,12 +121,13 @@ def move(job, src, dest_root):
         raise
     old = src + OLD_SUFFIX
     os.rename(src, old)
-    try:
-        _make_junction(src, target)
-    except OSError:
-        os.rename(old, src)
-        shutil.rmtree(long_path(target), ignore_errors=True)
-        raise
+    if link:
+        try:
+            _make_junction(src, target)
+        except OSError:
+            os.rename(old, src)
+            shutil.rmtree(long_path(target), ignore_errors=True)
+            raise
     if job:
         job.update(message="cleaning", progress=-1)
     fsutil.delete_contents(long_path(old))
@@ -130,8 +135,8 @@ def move(job, src, dest_root):
         os.rmdir(long_path(old))
     except OSError:
         pass
-    _record({"src": src, "target": target, "size": size, "files": files, "time": time.time()})
-    return {"src": src, "target": target, "size": size, "files": files,
+    _record({"src": src, "target": target, "size": size, "files": files, "time": time.time(), "link": link})
+    return {"src": src, "target": target, "size": size, "files": files, "link": link,
             "leftover": os.path.exists(old)}
 
 
@@ -159,7 +164,7 @@ def restore(job, src):
         os.rename(staging, src)
     except BaseException:
         shutil.rmtree(long_path(staging), ignore_errors=True)
-        if not os.path.lexists(src):
+        if rec.get("link", True) and not os.path.lexists(src):
             _make_junction(src, target)  # put things back as they were
         raise
     fsutil.delete_contents(long_path(target))
@@ -182,6 +187,7 @@ def list_moves():
     out = []
     for r in fsutil.load_json(RECORDS, []):
         r = dict(r)
+        r.setdefault("link", True)
         r["linked"] = is_link_path(r["src"]) and os.path.isdir(r["src"])
         r["target_ok"] = os.path.isdir(r["target"])
         out.append(r)

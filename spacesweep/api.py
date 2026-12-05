@@ -5,6 +5,7 @@ an underscore so pywebview does not expose it.
 """
 
 import locale
+import re
 import os
 import sys
 
@@ -130,14 +131,14 @@ class Api:
         return self._jobs.start("duplicates", duplicates.find, folders, int(float(min_mb) * 1024 * 1024), reference)
 
     # ------------------------------------------------------------ move to another drive (v0.5)
-    def move_check(self, src, dest_root):
+    def move_check(self, src, dest_root, link=True):
         from . import mover
-        size, files, target = mover.check(src, dest_root)
+        size, files, target = mover.check(src, dest_root, bool(link))
         return {"size": size, "files": files, "target": target}
 
-    def move_run(self, src, dest_root):
+    def move_run(self, src, dest_root, link=True):
         from . import mover
-        return self._jobs.start("move", mover.move, src, dest_root)
+        return self._jobs.start("move", mover.move, src, dest_root, bool(link))
 
     def move_restore(self, src):
         from . import mover
@@ -201,6 +202,27 @@ class Api:
         if not str(url).startswith("https://github.com/Trukitro/SpaceSweep"):
             raise ValueError("only SpaceSweep release links are opened")
         return webbrowser.open(url)
+
+    # ------------------------------------------------------------ USB disks (v1.1)
+    def usb_scan(self):
+        from . import usbdisks
+        return self._jobs.start("usb-scan", usbdisks.scan)
+
+    def usb_live(self):
+        from . import usbdisks
+        return usbdisks.live()
+
+    def usb_disable_suspend(self):
+        from . import usbdisks
+        return usbdisks.disable_selective_suspend()
+
+    def bench_run(self, roots, mb=256, together=False):
+        from . import bench
+        roots = [r if r.endswith("\\") else r + "\\" for r in roots]
+        for r in roots:
+            if not re.fullmatch(r"[A-Za-z]:\\", r):
+                raise ValueError(r)
+        return self._jobs.start("bench", bench.test_many, roots, max(16, min(4096, int(mb))), bool(together))
 
     # ------------------------------------------------------------ report (v1.0)
     def report_export(self, lang="es"):

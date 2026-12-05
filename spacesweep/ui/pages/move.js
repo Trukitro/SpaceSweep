@@ -5,7 +5,7 @@ Object.assign(I18N.es, { mv: {
   nav: "Mover a otro disco", title: "Mover a otro disco",
   sub: "Pasa una carpeta pesada (modelos de IA, SDKs, cachés de compilación…) a otro disco y deja un enlace en su lugar: los programas la siguen encontrando en la misma ruta, pero ya no ocupa C:. Se puede deshacer.",
   how: "Cómo funciona: copia todo al otro disco, comprueba que la copia es idéntica (archivos y bytes), y solo entonces cambia la carpeta original por un enlace (junction). Si algo falla, la original queda intacta. Cierra el programa que usa la carpeta antes de moverla.",
-  moved: "Carpetas movidas", none_moved: "Todavía no has movido ninguna carpeta.", now_at: "Ahora en", broken: "El enlace o la copia ya no existen: revisa",
+  moved: "Carpetas movidas", none_moved: "Todavía no has movido ninguna carpeta.", now_at: "Ahora en", archived: "Archivada en", broken: "El enlace o la copia ya no existen: revisa",
   restore: "Traer de vuelta", restore_t: "¿Traer {name} de vuelta a {d}?", restore_b: "Se copiará de nuevo a su ruta original, se verificará y se borrará la copia del otro disco.",
   suggest: "Buenas candidatas", suggest_d: "Carpetas grandes que suelen vivir bien en otro disco.", none_suggest: "No se encontraron carpetas grandes típicas para mover.",
   other: "Mover otra carpeta…", move: "Mover", pick_drive: "Mover {name} a otro disco", to: "Disco destino", free: "{size} libres",
@@ -23,7 +23,7 @@ Object.assign(I18N.en, { mv: {
   nav: "Move to another drive", title: "Move to another drive",
   sub: "Moves a heavy folder (AI models, SDKs, build caches…) to another drive and leaves a link in its place: programs still find it at the same path, but it no longer uses C:. Can be undone.",
   how: "How it works: copies everything to the other drive, checks the copy is identical (files and bytes), and only then swaps the original folder for a link (junction). If anything fails, the original stays untouched. Close the program using the folder before moving it.",
-  moved: "Moved folders", none_moved: "You haven't moved any folder yet.", now_at: "Now on", broken: "The link or the copy is gone: check",
+  moved: "Moved folders", none_moved: "You haven't moved any folder yet.", now_at: "Now on", archived: "Archived on", broken: "The link or the copy is gone: check",
   restore: "Bring back", restore_t: "Bring {name} back to {d}?", restore_b: "It's copied back to its original path, verified, and the copy on the other drive is deleted.",
   suggest: "Good candidates", suggest_d: "Big folders that usually live happily on another drive.", none_suggest: "No typical big folders to move were found.",
   other: "Move another folder…", move: "Move", pick_drive: "Move {name} to another drive", to: "Target drive", free: "{size} free",
@@ -52,7 +52,7 @@ function renderMoveBody() {
       <button class="btn" data-act="mv-other">${icon("plus")}${t("mv.other")}</button></div>`;
   html += !m.moves ? empty(I18N[S.lang].common.working, "clock") : !m.moves.length ? `<p class="muted">${t("mv.none_moved")}</p>`
     : `<div class="tbl-wrap"><table><tbody>${m.moves.map((x, i) => `<tr><td><b>${esc(pp(x.src))}</b>
-        <div class="small muted">${x.linked && x.target_ok ? `${t("mv.now_at")} <span class="mono">${esc(x.target)}</span>` : `<span class="badge b-danger">${t("mv.broken")}</span>`}</div></td>
+        <div class="small muted">${(x.link ? x.linked : true) && x.target_ok ? `${t(x.link ? "mv.now_at" : "mv.archived")} <span class="mono">${esc(x.target)}</span>` : `<span class="badge b-danger">${t("mv.broken")}</span>`}</div></td>
         <td class="num">${size(x.size)}</td><td class="small">${date(x.time)}</td>
         <td class="act">${openBtn(x.target)}<button class="btn sm" data-act="mv-restore" data-i="${i}">${icon("undo")}${t("mv.restore")}</button></td></tr>`).join("")}</tbody></table></div>`;
   html += `</div><div class="card"><h2>${icon("brain")}${t("mv.suggest")}</h2><p class="lead">${t("mv.suggest_d")}</p>`;
@@ -90,7 +90,7 @@ async function moveFolder(src) {
   const dest = S.mv.dest + "SpaceSweep";
   try {
     if (S.page !== "move") go("move");
-    const res = await runJob(api("move_run", src, dest), $("#mvJob"), t("mv.moving"));
+    const res = await runJob(api("move_run", src, dest, true), $("#mvJob"), t("mv.moving"));
     if (!res) return;
     toast(t("mv.done", { name: base(src), target: res.target, size: size(res.size) }));
     if (res.leftover) toast(t("mv.leftover", { path: src + ".spacesweep-old" }), true);
