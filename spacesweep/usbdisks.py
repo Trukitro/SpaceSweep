@@ -303,6 +303,7 @@ def build_docks(dock_chains, disks, ports_of, events):
         if key not in docks:
             docks[key] = describe_dock(chain, ports_of)
         docks[key]["disks"].append({**{k: d.get(k) for k in ("number", "model", "serial", "size", "health", "media")},
+                                    "instance": (d.get("disk_instance") or "").upper() or None,
                                     "volumes": d.get("volumes") or [],
                                     "events": events["by_disk"].get(d.get("number"), {})})
     only = len(docks) == 1

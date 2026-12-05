@@ -41,6 +41,34 @@ Object.assign(I18N.es, { usb: {
   x_disk_hotspot: "Si con buena conexión sigue fallando, ese disco puede estar dañado: copia lo importante y considera reemplazarlo.",
   f_shared_link: "{disks} discos comparten un solo cable USB: unos {mbs} MB/s por disco cuando trabajan a la vez." },
 });
+Object.assign(I18N.es, { dg: {
+  off: "Desactivar este disco", off_short: "Desactivar", on: "Reactivar", forget: "Quitar de la lista",
+  off_t: "¿Desactivar {name}?",
+  off_b: "Windows dejará de usar solo este disco: no lo montará, no le pasará la comprobación de errores y no se congelará por él. Los demás discos del dock siguen funcionando. Windows lo recuerda aunque desconectes el dock o reinicies.",
+  off_b2: "Tus archivos no se tocan. Para volver a usarlo, pulsa <b>Reactivar</b> aquí (en Inicio o en Discos USB). Windows te pedirá permiso de administrador.",
+  looking: "Buscando el disco de {letter}…", working: "Esperando el permiso de Windows…",
+  done: "{name} desactivado. Ya puedes conectar el dock sin que se congele.", done_on: "{name} reactivado.",
+  reboot: "Windows aplicará el cambio cuando reinicies.",
+  e_timeout: "La unidad {letter} no responde ni para identificarla. Abre Discos USB y desactívala desde la lista de discos, o desconecta el dock y vuelve a intentarlo.",
+  e_not_found: "No se encontró el disco de la unidad {letter}.", e_system: "No se puede desactivar el disco donde está Windows.",
+  e_cancelled: "Cancelaste el permiso de administrador. No se cambió nada.", e_failed: "Windows no pudo cambiar el disco (código {code}). Si está desconectado, conéctalo y vuelve a intentarlo.",
+  list: "Discos desactivados", list_d: "SpaceSweep le pidió a Windows que no use estos discos. Conecta el dock para poder reactivarlos.",
+  was: "antes {letter}", since: "desde {when}" },
+});
+Object.assign(I18N.en, { dg: {
+  off: "Turn off this disk", off_short: "Turn off", on: "Turn back on", forget: "Remove from list",
+  off_t: "Turn off {name}?",
+  off_b: "Windows will stop using only this disk: it won't mount it, won't run Error Checking on it and won't freeze because of it. The other disks in the dock keep working. Windows remembers this even if you unplug the dock or restart.",
+  off_b2: "Your files aren't touched. To use it again, press <b>Turn back on</b> here (on Home or USB disks). Windows will ask for administrator permission.",
+  looking: "Finding the disk behind {letter}…", working: "Waiting for Windows permission…",
+  done: "{name} turned off. You can plug in the dock without it freezing.", done_on: "{name} turned back on.",
+  reboot: "Windows will apply the change when you restart.",
+  e_timeout: "Drive {letter} doesn't even answer to be identified. Open USB disks and turn it off from the disk list, or unplug the dock and try again.",
+  e_not_found: "The disk behind drive {letter} wasn't found.", e_system: "The disk Windows is installed on can't be turned off.",
+  e_cancelled: "You cancelled the administrator prompt. Nothing changed.", e_failed: "Windows couldn't change the disk (code {code}). If it's unplugged, plug it in and try again.",
+  list: "Turned-off disks", list_d: "SpaceSweep asked Windows not to use these disks. Plug in the dock to be able to turn them back on.",
+  was: "was {letter}", since: "since {when}" },
+});
 Object.assign(I18N.en, { usb: {
   nav: "USB disks", title: "USB disks and docks",
   sub: "Checks how each USB dock or disk is really connected: the speed its port negotiated, the hubs in between, the driver mode and the errors Windows logged. It tells you what's slowing it down and how to fix it, helps you find the best port, measures each disk's speed and lets you move data onto them.",
@@ -129,7 +157,7 @@ function renderUsbBody() {
   if (!el) return;
   if (!u.res) { el.innerHTML = `<div class="card">${empty(t("usb.sub"), "disk")}</div>`; return; }
   const r = u.res;
-  let html = "";
+  let html = offListCard();
   if (r.suspend && (r.suspend.ac || r.suspend.dc)) {
     html += `<div class="card"><div class="row"><h2 class="grow">${icon("alert")}${t("usb.suspend")}</h2>
       <button class="btn" data-act="us-suspend">${t("usb.suspend_btn")}</button></div><p class="lead">${t("usb.suspend_d")}</p></div>`;
@@ -143,13 +171,15 @@ function renderUsbBody() {
       ${d.findings.map(finding).join("")}`;
     if (d.disks.length) {
       html += `<h3 style="margin:16px 0 6px">${t("usb.disks")}</h3><div class="tbl-wrap"><table><thead><tr><th>${t("usb.disk")}</th><th>${t("usb.letter")}</th>
-        <th>${t("usb.model")}</th><th class="num">${t("common.size")}</th><th class="num">${t("usb.free")}</th><th class="num">${t("usb.errors")}</th><th>${t("usb.speed")}</th></tr></thead><tbody>
+        <th>${t("usb.model")}</th><th class="num">${t("common.size")}</th><th class="num">${t("usb.free")}</th><th class="num">${t("usb.errors")}</th><th>${t("usb.speed")}</th><th></th></tr></thead><tbody>
         ${d.disks.map(k => { const v = k.volumes[0] || {}; const ev = k.events || {}; const errs = (ev.errors || 0) + (ev.retries || 0) + (ev.removed || 0);
           const b = v.letter ? u.bench[v.letter + ":\\"] : null;
           return `<tr><td>${k.number}</td><td><b>${esc(k.volumes.map(x => x.letter + ":").join(" ") || "—")}</b> <span class="small muted">${esc(v.label || "")}</span></td>
           <td class="small">${esc(k.model)}</td><td class="num">${size(k.size)}</td><td class="num">${v.free != null ? size(v.free) : "—"}</td>
           <td class="num">${errs ? `<span class="badge ${errs >= 10 ? "b-danger" : "b-warn"}">${num(errs)}</span>` : "0"}</td>
-          <td class="small">${b ? (b.error ? `<span class="muted">${esc(b.error)}</span>` : `<b>${b.write_mbs}</b> / <b>${b.read_mbs}</b> MB/s`) : "—"}</td></tr>`; }).join("")}
+          <td class="small">${b ? (b.error ? `<span class="muted">${esc(b.error)}</span>` : `<b>${b.write_mbs}</b> / <b>${b.read_mbs}</b> MB/s`) : "—"}</td>
+          <td>${k.instance ? `<button class="btn sm ${errs >= 10 ? "danger" : ""}" data-act="dg-off" data-instance="${esc(k.instance)}" data-letter="${esc(v.letter || "")}"
+            data-label="${esc(v.label || "")}" data-name="${esc(k.model || "")}" data-size="${k.size || 0}" data-number="${k.number}">${t("dg.off_short")}</button>` : ""}</td></tr>`; }).join("")}
         </tbody></table></div>
         <div class="row" style="margin-top:10px"><label class="muted small">${t("usb.test_size")}</label><select id="usMb">${["64", "256", "1024"].map(m => `<option value="${m}" ${u.mb === m ? "selected" : ""}>${m} MB</option>`).join("")}</select>
           <button class="btn sm" data-act="us-bench" data-dock="${esc(d.id)}" data-together="0">${t("usb.test_one")}</button>
@@ -189,6 +219,44 @@ async function finderTick() {
   if (box) box.innerHTML = finderHtml();
 }
 
+/* ---------------------------------------------------------------- turning one problem disk off (diskguard.py) */
+const dgName = d => d.name || (d.letter ? d.letter + ":" : "?");
+function offListCard() {
+  const off = S.off || [];
+  if (!off.length) return "";
+  return `<div class="card"><h2>${icon("alert")}${t("dg.list")}</h2><p class="lead small">${t("dg.list_d")}</p>
+    <div class="task hidden dg-task"></div>
+    ${off.map(d => `<div class="row" style="margin-top:8px"><div class="grow"><b>${esc(dgName(d))}</b>
+      <span class="small muted">${d.letter ? t("dg.was", { letter: d.letter + ":" }) : ""}${d.label ? " · " + esc(d.label) : ""}${d.size ? " · " + size(d.size) : ""} · ${t("dg.since", { when: hhmm(d.when) })}</span></div>
+      <button class="btn sm primary" data-act="dg-on" data-instance="${esc(d.instance)}">${t("dg.on")}</button>
+      <button class="btn sm" data-act="dg-forget" data-instance="${esc(d.instance)}">${t("dg.forget")}</button></div>`).join("")}</div>`;
+}
+async function loadOff() {
+  try { S.off = await api("disks_disabled"); } catch (e) { S.off = []; }
+}
+function dgRefresh() {
+  loadDrives();
+  if (S.us.res) renderUsbBody();
+}
+function dgBox() {
+  const page = $("#page-" + S.page);
+  return (page && page.querySelector(".dg-task")) || (S.page === "usb" && $("#usTask")) || $("#repTask");
+}
+async function dgDisable(disk) {
+  const name = dgName(disk);
+  const ok = await modal({ title: t("dg.off_t", { name }), body: `<p>${t("dg.off_b")}</p><p class="small muted">${t("dg.off_b2")}</p>`,
+    ok: t("dg.off"), okClass: "danger" });
+  if (!ok) return;
+  try {
+    const res = await runJob(api("disk_disable", disk.instance, disk), dgBox(), t("dg.working"));
+    if (!res) return;
+    if (!res.ok) { toast(t("dg.e_" + res.error, { code: res.code }), true); return; }
+    toast(t("dg.done", { name: dgName(disk) }) + (res.reboot ? " " + t("dg.reboot") : ""));
+    await loadOff();
+    dgRefresh();
+  } catch (e) { fail(e); }
+}
+BOOT_HOOKS.push(() => loadOff().then(() => { renderHome(); renderUsbBody(); }));
 PAGE_RENDERERS.push(renderUsb);
 PAGE_ENTER.usb = () => { if (!S.us.res) usbScan(); };
 Object.assign(ACTIONS, {
@@ -218,6 +286,31 @@ Object.assign(ACTIONS, {
       u.total = res.together ? { ...res, dock: dock.id } : null;
       renderUsbBody();
     } catch (e) { fail(e); }
+  },
+  "dg-off": async el => {
+    const ds = el.dataset;
+    if (ds.instance) return dgDisable({ instance: ds.instance, letter: ds.letter, label: ds.label, name: ds.name, size: +ds.size || 0, number: +ds.number });
+    toast(t("dg.looking", { letter: ds.letter + ":" }));
+    try {
+      const d = await api("disk_lookup", ds.letter);
+      if (d.error) { toast(t("dg.e_" + d.error, { letter: ds.letter + ":" }), true); return; }
+      const known = (S.stuck || []).concat(S.drives || []).find(x => x.letter === ds.letter) || {};
+      dgDisable({ ...d, label: known.label || "", size: known.total || 0 });
+    } catch (e) { fail(e); }
+  },
+  "dg-on": async el => {
+    const d = (S.off || []).find(x => x.instance === el.dataset.instance) || { instance: el.dataset.instance };
+    try {
+      const res = await runJob(api("disk_enable", d.instance), dgBox(), t("dg.working"));
+      if (!res) return;
+      if (!res.ok) { toast(t("dg.e_" + res.error, { code: res.code }), true); return; }
+      toast(t("dg.done_on", { name: dgName(d) }) + (res.reboot ? " " + t("dg.reboot") : ""));
+      await loadOff();
+      dgRefresh();
+    } catch (e) { fail(e); }
+  },
+  "dg-forget": async el => {
+    try { S.off = await api("disk_forget", el.dataset.instance); dgRefresh(); } catch (e) { fail(e); }
   },
   "us-src": async () => { const p = await pickFolder(); if (p) { S.us.src = p; renderUsbBody(); } },
   "us-move": async () => {

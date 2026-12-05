@@ -133,5 +133,47 @@ class StuckDriveTests(unittest.TestCase):
                 winapi._kernel32 = orig_k32
 
 
+class DiskGuardTests(TempCase):
+    def test_interface_path_to_instance(self):
+        from spacesweep import diskguard
+        path = r"\\?\usbstor#disk&ven_sabrent&prod__disk02&rev_0103#db98765432146&2#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}"
+        self.assertEqual(diskguard.interface_to_instance(path), r"USBSTOR\DISK&VEN_SABRENT&PROD__DISK02&REV_0103\DB98765432146&2")
+
+    def test_instance_ids_cannot_inject_commands(self):
+        from spacesweep import diskguard
+        self.assertTrue(diskguard.valid_instance(r"USBSTOR\DISK&VEN_X&PROD_Y\123&2"))
+        for bad in ("", "x' ; Remove-Item C:\\ -Recurse; '", 'a" b', "a b", "x" * 500):
+            self.assertFalse(diskguard.valid_instance(bad), bad)
+            with self.assertRaises(ValueError):
+                diskguard.disable(bad)
+
+    def test_disable_and_enable_keep_the_list(self):
+        from spacesweep import diskguard
+        calls, codes = [], [0, 3010, 1223, 0]
+        real = diskguard._pnputil
+        diskguard._pnputil = lambda action, inst: calls.append((action, inst)) or codes.pop(0)
+        try:
+            inst = r"USBSTOR\DISK&VEN_X\1&2"
+            res = diskguard.disable(inst, {"letter": "I", "name": "Disk 2", "size": 500, "junk": 1})
+            self.assertEqual(res, {"ok": True, "reboot": False})
+            self.assertEqual(diskguard.disabled_list()[0]["letter"], "I")
+            self.assertNotIn("junk", diskguard.disabled_list()[0])
+            self.assertTrue(diskguard.disable(inst.lower(), {"letter": "I"})["reboot"])
+            self.assertEqual(len(diskguard.disabled_list()), 1)  # same disk twice: one entry
+            self.assertEqual(diskguard.enable(inst)["error"], "cancelled")  # UAC refused: still listed
+            self.assertEqual(len(diskguard.disabled_list()), 1)
+            self.assertTrue(diskguard.enable(inst)["ok"])
+            self.assertEqual(diskguard.disabled_list(), [])
+            self.assertEqual((calls[0][0], calls[-1][0]), ("/disable-device", "/enable-device"))
+        finally:
+            diskguard._pnputil = real
+
+    def test_system_drive_is_refused(self):
+        from spacesweep import diskguard
+        if winapi.IS_WINDOWS:
+            self.assertEqual(diskguard.disk_for_letter(os.environ.get("SystemDrive", "C:")), {"error": "system"})
+        self.assertEqual(diskguard.disk_for_letter("??")["error"], "not_found")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -227,7 +227,8 @@ function stuckCard(d) {
       <div class="grow"><div class="drive-name">${esc(d.label || t("home.fixed"))}</div><div class="row small">
         <span class="badge b-danger">${t("home.stuck")}</span></div></div></div>
     <p class="small muted">${t("home.stuck_d")}</p>
-    <div class="row"><button class="btn sm" data-act="nav" data-page="usb">${icon("disk")}${t("usb.nav")}</button></div></div>`;
+    <div class="row"><button class="btn sm danger" data-act="dg-off" data-letter="${esc(d.letter)}">${t("dg.off")}</button>
+      <button class="btn sm" data-act="nav" data-page="usb">${icon("disk")}${t("usb.nav")}</button></div></div>`;
 }
 function driveCard(d) {
   const usedPct = d.total ? d.used / d.total : 0;
@@ -242,7 +243,8 @@ function driveCard(d) {
     <div class="bar ${lvl}"><i style="width:${(usedPct * 100).toFixed(1)}%"></i></div>
     <div class="free"><b>${size(d.free)}</b> ${t("common.free")} ${t("common.of")} ${size(d.total)}</div>
     <div class="row"><button class="btn sm primary" data-act="home-clean" data-root="${esc(d.root)}">${icon("sweep")}${t("home.clean")}</button>
-      <button class="btn sm" data-act="home-explore" data-root="${esc(d.root)}">${icon("pie")}${t("home.explore")}</button></div></div>`;
+      <button class="btn sm" data-act="home-explore" data-root="${esc(d.root)}">${icon("pie")}${t("home.explore")}</button>
+      ${S.info.windows && !d.system && d.type !== "network" ? `<span class="grow"></span><button class="btn sm" data-act="dg-off" data-letter="${esc(d.letter)}" title="${esc(t("dg.off"))}">${t("dg.off_short")}</button>` : ""}</div></div>`;
 }
 function renderHome() {
   // [page, icon, label key]; descriptions are home.f_<page>
@@ -254,6 +256,7 @@ function renderHome() {
       I18N[S.lang].rep ? `<button class="btn" data-act="report">${icon("file")}${t("rep.btn")}</button>` : "") +
     `<div class="task hidden" id="repTask"></div><div id="homeHint"></div>` +
     `<div class="section-title"><h3>${t("home.drives")}</h3></div><div class="drives">${S.drives.map(driveCard).join("")}${(S.stuck || []).map(stuckCard).join("")}</div>
+     ${typeof offListCard === "function" ? offListCard() : ""}
      <div class="section-title"><h3>${t("home.sections")}</h3></div>
      <div class="features">${feats.map(([p, ic, label]) => `<button class="feature" data-act="nav" data-page="${p}">${icon(ic)}
        <div><b>${t(label)}</b><span>${t("home.f_" + p)}</span></div></button>`).join("")}</div>`;

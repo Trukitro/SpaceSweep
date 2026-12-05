@@ -217,6 +217,26 @@ class Api:
         from . import usbdisks
         return usbdisks.disable_selective_suspend()
 
+    def disk_lookup(self, letter):
+        from . import diskguard
+        return diskguard.disk_for_letter(letter)
+
+    def disk_disable(self, instance, info=None):
+        from . import diskguard
+        return self._jobs.start("disk-off", lambda job: diskguard.disable(instance, info, job=job))
+
+    def disk_enable(self, instance):
+        from . import diskguard
+        return self._jobs.start("disk-on", lambda job: diskguard.enable(instance, job=job))
+
+    def disks_disabled(self):
+        from . import diskguard
+        return diskguard.disabled_list()
+
+    def disk_forget(self, instance):
+        from . import diskguard
+        return diskguard.forget(instance)
+
     def bench_run(self, roots, mb=256, together=False):
         from . import bench
         roots = [r if r.endswith("\\") else r + "\\" for r in roots]

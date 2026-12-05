@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2 — 2026-12-05
+
+- **Turn off one problem disk**: a failing disk in a USB dock can make Windows run *Error Checking* on it and freeze Explorer every time the dock is plugged in. Each drive card on Home (and each disk on the USB disks page) now has **Turn off**: SpaceSweep finds the disk behind that letter and disables only that disk in Windows, like Device Manager does. Windows stops mounting and checking it, the other disks in the dock keep working, and it stays off across reconnects and restarts. Files are not touched. Turned-off disks are listed on Home and USB disks with **Turn back on**. Windows asks for administrator permission each time.
+
 ## 1.2.1 — 2026-12-05
 
 - **Fix: the window stayed blank** when a drive stopped responding (for example a failing disk in a USB dock). Windows can block for minutes asking such a drive for its size, and SpaceSweep waited for it before drawing anything. Each drive is now asked separately with a 3-second limit. A drive that doesn't answer appears on Home as **Not responding**, and the rest of the app ignores it until it answers again.
