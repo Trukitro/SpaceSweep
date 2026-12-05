@@ -10,7 +10,7 @@ Object.assign(I18N.es, { usb: {
   ports: "Tu controlador tiene {n} puertos USB 3 ({free} libres).", sp_super: "USB 3 · 5 Gbps", sp_superplus: "USB 3 · 10 Gbps", sp_high: "USB 2 · 480 Mbps", sp_full: "USB 1 · 12 Mbps", sp_low: "USB 1 · 1.5 Mbps", sp_none: "velocidad desconocida",
   good: "¡Bien! Está en USB 3. Déjalo en este puerto.", bad: "Sigue en USB 2. Prueba otro puerto (azul, rojo o USB-C, atrás) y el cable USB 3 original.",
   gone: "No se detecta ningún dock: conéctalo en otro puerto.", path: "Ruta", direct: "directo al controlador",
-  disks: "Discos", disk: "Disco", letter: "Unidad", model: "Modelo", free: "Libre", errors: "Errores 30 días", speed: "Velocidad (escritura / lectura)",
+  disks: "Discos", disk: "Disco", letter: "Unidad", model: "Modelo", free: "Libre", errors: "Ver Dock Lab", speed: "Velocidad (escritura / lectura)",
   test_one: "Probar uno por uno", test_all: "Probar todos a la vez", test_size: "Tamaño de prueba", testing: "Midiendo velocidad (se escribe y borra un archivo temporal)…",
   test_d: "Escribe y lee un archivo temporal sin usar la caché de Windows, así mide el disco y el cable reales. «Todos a la vez» muestra cuánto comparte el dock un solo cable.",
   test_total: "Todos a la vez: {w} MB/s escritura · {r} MB/s lectura en total.",
@@ -78,7 +78,7 @@ Object.assign(I18N.en, { usb: {
   ports: "Your controller has {n} USB 3 ports ({free} free).", sp_super: "USB 3 · 5 Gbps", sp_superplus: "USB 3 · 10 Gbps", sp_high: "USB 2 · 480 Mbps", sp_full: "USB 1 · 12 Mbps", sp_low: "USB 1 · 1.5 Mbps", sp_none: "unknown speed",
   good: "Good! It's on USB 3. Leave it in this port.", bad: "Still on USB 2. Try another port (blue, red or USB-C, at the back) and the original USB 3 cable.",
   gone: "No dock detected: plug it into another port.", path: "Path", direct: "straight to the controller",
-  disks: "Disks", disk: "Disk", letter: "Drive", model: "Model", free: "Free", errors: "Errors 30 days", speed: "Speed (write / read)",
+  disks: "Disks", disk: "Disk", letter: "Drive", model: "Model", free: "Free", errors: "See Dock Lab", speed: "Speed (write / read)",
   test_one: "Test one by one", test_all: "Test all at once", test_size: "Test size", testing: "Measuring speed (a temporary file is written and deleted)…",
   test_d: "Writes and reads a temporary file bypassing the Windows cache, so it measures the real disk and cable. \"All at once\" shows how much the dock shares one cable.",
   test_total: "All at once: {w} MB/s write · {r} MB/s read in total.",
@@ -157,7 +157,7 @@ function renderUsbBody() {
   if (!el) return;
   if (!u.res) { el.innerHTML = `<div class="card">${empty(t("usb.sub"), "disk")}</div>`; return; }
   const r = u.res;
-  let html = offListCard();
+  let html = `<div class="card"><h2>Dock Lab</h2><p>${S.lang === "es" ? "Los errores históricos del sistema no se asignan a discos actuales: el número puede cambiar al reconectar. Usa Dock Lab para SMART, historial y pruebas acotadas." : "Historical system errors are not assigned to current disks: disk numbers can change after reconnecting. Use Dock Lab for SMART, history and bounded tests."}</p><button class="btn primary" data-act="nav" data-page="dock">Dock Lab →</button></div>` + offListCard();
   if (r.suspend && (r.suspend.ac || r.suspend.dc)) {
     html += `<div class="card"><div class="row"><h2 class="grow">${icon("alert")}${t("usb.suspend")}</h2>
       <button class="btn" data-act="us-suspend">${t("usb.suspend_btn")}</button></div><p class="lead">${t("usb.suspend_d")}</p></div>`;
@@ -273,20 +273,7 @@ Object.assign(ACTIONS, {
     if (!ok) return;
     try { await api("usb_disable_suspend"); toast(t("usb.suspend_done")); usbScan(); } catch (e) { fail(e); }
   },
-  "us-bench": async el => {
-    const u = S.us;
-    const dock = u.res.docks.find(d => d.id === el.dataset.dock);
-    const roots = dock.disks.flatMap(k => k.volumes.map(v => v.letter + ":\\"));
-    if (!roots.length) return;
-    u.mb = $("#usMb").value;
-    try {
-      const res = await runJob(api("bench_run", roots, +u.mb, el.dataset.together === "1"), $("#usTask"), t("usb.testing"));
-      if (!res) return;
-      res.results.forEach(r => { u.bench[r.root] = r; });
-      u.total = res.together ? { ...res, dock: dock.id } : null;
-      renderUsbBody();
-    } catch (e) { fail(e); }
-  },
+  "us-bench": () => go("dock"),
   "dg-off": async el => {
     const ds = el.dataset;
     if (ds.instance) return dgDisable({ instance: ds.instance, letter: ds.letter, label: ds.label, name: ds.name, size: +ds.size || 0, number: +ds.number });

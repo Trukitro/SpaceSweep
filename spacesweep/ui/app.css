@@ -294,3 +294,9 @@ td.act { width: 1%; white-space: nowrap; text-align: right; }
   .lrow { grid-template-columns: 24px 1fr 80px auto; }
   .lrow .bar, .lrow .files { display: none; }
 }
+/* The dedicated --dock workspace only exposes dock-related navigation. */
+.dock-only .side .nav:not([data-page="dock"]):not([data-page="usb"]),
+.dock-only .side .nav-group { display: none; }
+#page-dock table td { vertical-align: top; }
+#page-dock .note { margin: 8px 0; }
+#page-dock details { margin-top: 10px; }

@@ -1,0 +1,5 @@
+smartmontools 7.5, copyright Bruce Allen, Christian Franke and contributors.
+Unmodified Windows smartctl.exe and drivedb.h from the official RELEASE_7_5 Windows package.
+GPL v2: see COPYING-smartmontools.txt. Corresponding source: smartmontools-7.5.tar.gz.
+Upstream: https://github.com/smartmontools/smartmontools/releases/tag/RELEASE_7_5
+SpaceSweep invokes smartctl as a separate diagnostic process.

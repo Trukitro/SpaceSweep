@@ -114,12 +114,23 @@ def parse_v2(raw):
             "ssplus_now": bool(flags & 4)}
 
 
+def apply_v2(port, raw):
+    """EX only reports through HighSpeed on some USB3 hubs; V2 is authoritative."""
+    port.update(parse_v2(raw))
+    if port.get('speed') is not None:
+        if port.get('ssplus_now'):
+            port['speed'] = 'superplus'
+        elif port.get('ss_now'):
+            port['speed'] = 'super'
+    return port
+
+
 def hub_ports(instance_id):
     """Every port of one hub: what is connected and at what speed. None if the hub can't be opened."""
     if not winapi.IS_WINDOWS:
         return None
     path = "\\\\?\\" + instance_id.replace("\\", "#") + "#" + HUB_GUID
-    h = _k32.CreateFileW(path, 0x40000000, 0x2, None, 3, 0, None)
+    h = _k32.CreateFileW(path, 0x80000000, 0x3, None, 3, 0, None)
     if h in (None, INVALID):
         return None
     try:
@@ -139,9 +150,7 @@ def hub_ports(instance_id):
             ctypes.memmove(ctypes.byref(v2, 4), ctypes.byref(ctypes.c_ulong(16)), 4)
             ctypes.memmove(ctypes.byref(v2, 8), ctypes.byref(ctypes.c_ulong(0b111)), 4)
             if _k32.DeviceIoControl(h, IOCTL_CONN_INFO_EX_V2, v2, 16, v2, 16, ctypes.byref(ret), None):
-                port.update(parse_v2(bytes(v2)))
-                if port["speed"] == "super" and port.get("ssplus_now"):
-                    port["speed"] = "superplus"
+                apply_v2(port, bytes(v2))
             ports.append(port)
         return ports
     finally:
@@ -383,12 +392,16 @@ def scan(job=None, days=30):
             cache[hub_id] = hub_ports(hub_id)
         return cache.get(hub_id)
 
-    docks = build_docks(dock_chains, disks, ports_of, events)
+    # Historical Disk N is not a stable identity: never blame the current occupant
+    # of that number for errors logged before re-enumeration or a bay swap.
+    docks = build_docks(dock_chains, disks, ports_of,
+                        {"by_disk": {}, "unmapped": 0, "recent": 0, "recent_last": None})
     roots = {c["id"] for ch in list(dock_chains.values()) + [d["chain"] for d in disks] for c in ch
              if "ROOT_HUB" in (c.get("id") or "").upper()}
     root_ports = [p for r in sorted(roots) for p in (ports_of(r) or [])]
     return {"docks": docks, "suspend": suspend, "ports": usb3_ports_summary(root_ports), "days": days,
-            "disks_readable": bool(disks) or not dock_chains}
+            "disks_readable": bool(disks) or not dock_chains, "system_events": events,
+            "event_scope": "Historical system events; not attributed to present physical disks"}
 
 
 def live():

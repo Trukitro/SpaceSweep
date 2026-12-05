@@ -29,6 +29,7 @@ $mode = if ($OneFile) { "--onefile" } else { "--onedir" }
     --icon $icon `
     --add-data "spacesweep/ui;spacesweep/ui" `
     --add-data "spacesweep/CHANGELOG.md;spacesweep" `
+    --add-data "spacesweep/vendor;spacesweep/vendor" `
     --exclude-module tkinter `
     SpaceSweep.pyw
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }

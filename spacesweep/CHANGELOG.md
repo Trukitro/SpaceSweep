@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.1 — 2026-12-05
+
+- **Dock Lab** (new page, or `SpaceSweep --dock` for its own window): finds each USB dock, its bridge chip, whether it uses UASP and the real link speed (fix: a USB 3 link is no longer shown as USB 2 behind some hubs). Reads SMART per physical disk with the bundled smartmontools (needs administrator), keeps a local history and exports a JSON report. Old Windows disk errors are no longer blamed on whichever disk has that number now.
+- **Speed test per disk**: reads three zones of the disk and can write a temporary file that is verified and deleted. One disk at a time or all together, so you see whether the dock adds up speed or shares one channel. Writes are blocked when a disk has recent errors or SMART alerts.
+- **Transfer monitor**: watches a real copy (for example C: → H:) without adding load: speed, IOPS, average I/O size, latency, queue and Windows disk events, with charts, export and the last 8 sessions. Missing data is shown as missing, never as zero.
+- Link to the maker's downloads page for the exact dock model. SpaceSweep never flashes firmware.
+
 ## 1.2.2 — 2026-12-05
 
 - **Turn off one problem disk**: a failing disk in a USB dock can make Windows run *Error Checking* on it and freeze Explorer every time the dock is plugged in. Each drive card on Home (and each disk on the USB disks page) now has **Turn off**: SpaceSweep finds the disk behind that letter and disables only that disk in Windows, like Device Manager does. Windows stops mounting and checking it, the other disks in the dock keep working, and it stays off across reconnects and restarts. Files are not touched. Turned-off disks are listed on Home and USB disks with **Turn back on**. Windows asks for administrator permission each time.

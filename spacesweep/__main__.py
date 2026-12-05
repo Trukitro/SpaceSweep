@@ -32,8 +32,9 @@ class Desktop:
         self.tray = tray.Tray(self.show, self.quit, background.set_startup, background.startup_enabled,
                               self.on_message, background._lang)
         self.tray.start()
-        self.monitor = background.MonitorThread(self.notify, self.tray.set_tooltip)
-        self.monitor.start()
+        if not self.api._dock_mode:
+            self.monitor = background.MonitorThread(self.notify, self.tray.set_tooltip)
+            self.monitor.start()
         self.api._desktop = self
 
     def stop(self):
@@ -57,7 +58,9 @@ class Desktop:
             pass
 
     def on_message(self, msg):
-        if msg.startswith("open:"):
+        if msg == 'dock':
+            self.show('dock')
+        elif msg.startswith("open:"):
             self.api._startup_path = msg[5:]
             self.show()
             self.window.evaluate_js("typeof openStartupPath === 'function' && openStartupPath()")
@@ -82,7 +85,13 @@ class Desktop:
 
 
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if len(argv) == 3 and argv[0] == '--dock-worker':
+        from .dockdiag import worker_main
+        worker_main(argv[1], argv[2])
+        return
     parser = argparse.ArgumentParser(prog="spacesweep", description=f"{APP_NAME} {__version__}")
+    parser.add_argument('--dock', action='store_true', help='open the dedicated dock diagnostics workspace')
     parser.add_argument("--browser", action="store_true", help="open the UI in your web browser instead of a window")
     parser.add_argument("--port", type=int, default=0, help="port for --browser mode (default: random)")
     parser.add_argument("--no-open", action="store_true", help="with --browser: don't open a browser tab")
@@ -103,10 +112,14 @@ def main(argv=None):
     open_path = os.path.abspath(args.open) if args.open and os.path.isdir(args.open) else None
     if not args.browser:
         from . import tray
+        if args.dock:
+            tray.CLASS_NAME = 'SpaceSweepDockLabTray'
+            tray.MUTEX_NAME = 'Local\\SpaceSweep.DockLabInstance'
         # Already running (maybe hidden in the tray)? Hand over to it and quit.
-        if not tray.single_instance("open:" + open_path if open_path else "show"):
+        if not tray.single_instance('dock' if args.dock else ("open:" + open_path if open_path else "show")):
             return
     api = Api()
+    api._dock_mode = args.dock
     api._startup_path = open_path
     if not args.browser:
         try:
@@ -115,7 +128,7 @@ def main(argv=None):
             print("pywebview no está instalado; abriendo en el navegador. / pywebview missing; using the browser.")
         else:
             window = webview.create_window(
-                APP_NAME, os.path.join(ui_dir(), "index.html"), js_api=api,
+                APP_NAME + (' · Dock Lab' if args.dock else ''), os.path.join(ui_dir(), "index.html"), js_api=api,
                 width=1240, height=820, min_size=(940, 620), background_color="#0f1115", hidden=args.tray,
             )
             api._window = window

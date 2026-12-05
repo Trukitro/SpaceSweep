@@ -19,6 +19,7 @@ class Api:
         self._window = None
         self._startup_path = None
         self._desktop = None
+        self._dock_mode = False
 
     # ------------------------------------------------------------ app
     def info(self):
@@ -39,6 +40,7 @@ class Api:
             "home": os.path.expanduser("~"),
             "native": self._window is not None,
             "python": sys.version.split()[0],
+            "dock_mode": self._dock_mode,
         }
 
     def save_settings(self, data):
@@ -205,6 +207,52 @@ class Api:
         return webbrowser.open(url)
 
     # ------------------------------------------------------------ USB disks (v1.1)
+    def dock_scan(self, smart=True):
+        from . import dockdiag
+        return self._jobs.start('dock-diagnosis', dockdiag.scan, bool(smart))
+
+    def transfer_start(self, source='C', target='H', seconds=1800):
+        from . import transfermon
+        return transfermon.start(source, target, seconds)
+
+    def transfer_status(self):
+        from . import transfermon
+        return transfermon.snapshot()
+
+    def transfer_stop(self):
+        from . import transfermon
+        return transfermon.stop()
+
+    def transfer_history(self):
+        from . import transfermon
+        return transfermon.history()
+
+    def transfer_export(self):
+        from . import transfermon
+        return transfermon.export()
+
+    def dock_history(self):
+        from . import dockdiag
+        return dockdiag.history()
+
+    def dock_benchmark(self, dock_id, roots, mb=64, together=False, write=False):
+        from . import dockdiag
+        return self._jobs.start('dock-benchmark', dockdiag.benchmark, str(dock_id), list(roots),
+                                max(16, min(1024, int(mb))), bool(together), bool(write))
+
+    def dock_model(self, dock_id, model):
+        from . import dockdiag
+        return dockdiag.save_model(str(dock_id), model)
+
+    def dock_downloads(self):
+        import webbrowser
+        from .dockdiag import DOWNLOADS
+        return webbrowser.open(DOWNLOADS)
+
+    def dock_export(self):
+        from . import dockdiag
+        return dockdiag.export_report()
+
     def usb_scan(self):
         from . import usbdisks
         return self._jobs.start("usb-scan", usbdisks.scan)
