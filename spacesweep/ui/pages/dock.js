@@ -11,14 +11,15 @@ function dockHealth(s={}) {
 }
 function renderDock() {
   const box=$('#page-dock'); if(!box) return;
-  if((S.dock.busy && $('#dockTask')) || (S.fc?.busy && $('#fcTask'))) return;  // never detach a running job's progress box
+  if((S.dock.busy && $('#dockTask')) || (S.fc?.busy && $('#fcTask')) || (S.rep?.busy && $('#repTask'))) return;  // never detach a running job's progress box
   box.innerHTML=head(dt('Diagnóstico del dock','Dock diagnostics'),dt('Identidad, salud, velocidad y estabilidad. Una prueba controlada a la vez; ningún disco se repara ni se apaga automáticamente.','Identity, health, speed and stability. One controlled test at a time; no automatic repairs or disk shutdowns.'))+
     `<div class="card"><div class="row"><button class="btn primary" data-act="dock-scan">${dt('Identificar + SMART','Identify + SMART')}</button>
     <button class="btn" data-act="dock-monitor">${S.dock.timer?dt('Detener monitor','Stop monitoring'):dt('Monitorizar conexiones','Monitor connections')}</button>
     <button class="btn" data-act="dock-export">${dt('Exportar evidencia','Export evidence')}</button><span class="grow"></span>
     <span class="small muted">${dt('Monitor cada 30 s; historial local, incluso entre reinicios. No detecta cortes entre muestras.','Monitor every 30 s; local history across restarts. Gaps between samples may be missed.')}</span></div></div>
-    <div id="fastcopyPanel"></div><div id="transferPanel"></div><div id="dockTask" class="task hidden"></div><div id="dockBody"></div>`;
+    <div id="repairPanel"></div><div id="fastcopyPanel"></div><div id="transferPanel"></div><div id="dockTask" class="task hidden"></div><div id="dockBody"></div>`;
   renderDockBody();
+  if(typeof renderRepair==='function') renderRepair();
   if(typeof renderFastcopy==='function') renderFastcopy();
   if(typeof renderTransfer==='function') renderTransfer();
 }

@@ -259,6 +259,15 @@ class Api:
         from . import fastcopy
         return fastcopy.history()
 
+    # ------------------------------------------------------------ disk repair (v1.5)
+    def repair_scan(self):
+        from . import diskrepair
+        return self._jobs.start("repair-scan", diskrepair.scan)
+
+    def repair_run(self, letter):
+        from . import diskrepair
+        return self._jobs.start("repair-run", diskrepair.repair, str(letter)[:1])
+
     def dock_history(self):
         from . import dockdiag
         return dockdiag.history()

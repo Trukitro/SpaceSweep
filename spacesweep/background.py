@@ -18,7 +18,7 @@ from . import APP_NAME, fsutil, winapi
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 DEFAULTS = {"tray": True, "notify_usb": True, "notify_space": True, "space_gb": 5, "space_percent": 10}
-COOLDOWN = {"usb2": 3600, "unstable": 1800, "disk_errors": 3600, "space": 6 * 3600, "back": 10 ** 9}
+COOLDOWN = {"repair": 6 * 3600, "usb2": 3600, "unstable": 1800, "disk_errors": 3600, "space": 6 * 3600, "back": 10 ** 9}
 FLAP_WINDOW, FLAP_COUNT = 600, 3
 
 TEXT = {
@@ -31,6 +31,9 @@ TEXT = {
     "errors_t": {"es": "Errores en discos USB", "en": "USB disk errors"},
     "errors_b": {"es": "Windows registró {n} errores o reintentos de disco en los últimos minutos{disk}. Toca para ver el diagnóstico.",
                  "en": "Windows logged {n} disk errors or retries in the last few minutes{disk}. Tap to see the diagnosis."},
+    "repair_t": {"es": "{d}: necesita reparación", "en": "{d}: needs repair"},
+    "repair_b": {"es": "Windows lo marcó como dañado, casi siempre porque se desconectó mientras escribía. Toca para repararlo en Dock Lab y ver por qué se cae.",
+                 "en": "Windows flagged it as damaged, almost always because it dropped off during a write. Tap to repair it in Dock Lab and see why it drops."},
     "space_t": {"es": "Queda poco espacio en {d}", "en": "Low disk space on {d}"},
     "space_b": {"es": "Solo {free} libres. Toca para ver qué puedes liberar.", "en": "Only {free} free. Tap to see what you can free."},
     "back_t": {"es": "SpaceSweep sigue activo", "en": "SpaceSweep is still running"},
@@ -180,6 +183,11 @@ class Monitor:
         disk = f" (disco {worst[0]})" if worst and _lang() == "es" else (f" (disk {worst[0]})" if worst else "")
         return [{"kind": "disk_errors", "key": "events", "page": "usb", "title": text("errors_t"), "body": text("errors_b", n=n, disk=disk)}]
 
+    def repair_step(self, letters, now):
+        """letters: volumes whose dirty bit is set (Windows' "Scan and fix" prompt)."""
+        return [{"kind": "repair", "key": d, "page": "dock", "title": text("repair_t", d=d), "body": text("repair_b")}
+                for d in letters if self._ok("repair:" + d, "repair", now)]
+
     def space_step(self, drive, usage, settings, now):
         if not usage or not usage.total:
             return []
@@ -225,6 +233,9 @@ class MonitorThread(threading.Thread):
             items = self.rules.usb_step(devs, now)
             if do_events and devs:
                 items += self.rules.events_step(usbdisks.recent_events(minutes=10), now)
+            if do_events:
+                from . import diskrepair
+                items += self.rules.repair_step(diskrepair.dirty_letters(), now)
             self._emit(items)
         if do_space:
             drive = os.environ.get("SystemDrive", "C:") + "\\"

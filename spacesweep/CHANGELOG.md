@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 — 2026-12-05
+
+- **Repair disks** (Dock Lab page): explains why Windows keeps asking to *Scan and fix* a drive. Windows asks while NTFS has the drive flagged as damaged, almost always because it dropped off in the middle of a write. **Check disks** lists every flagged or unstable drive with the evidence from the last 7 days: how many times it disconnected and came back, how many times Windows asked to check it, writes that could not be saved, read/write retries, and whether it is plugged in through a hub.
+- **Repair** runs `chkdsk X: /f /x` on that drive after one administrator prompt, shows chkdsk's result and output, and checks that the flag is gone, so Windows stops asking. It never runs on its own, never on the system drive, and waits if a fast copy or speed test is using the dock. Past repairs are kept in a short history.
+- The tray now warns when a drive gets flagged again ("I: needs repair"), at most every 6 hours per drive, and opens Dock Lab when you click it.
+
 ## 1.4.0 — 2026-12-05
 
 - **Fast copy to the dock** (Dock Lab page): pick folders or files and a folder on a dock disk. SpaceSweep copies to one disk at a time with Windows' own copy engine: big files one after another without the cache, small files with several threads (2× faster than one by one), or packed into one uncompressed .zip (about 5× faster). It shows live MB/s against the speed Dock Lab measured for that disk, and the time left. Analyze first to see what will be copied and how long it should take.
