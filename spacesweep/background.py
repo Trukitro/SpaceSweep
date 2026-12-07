@@ -18,7 +18,7 @@ from . import APP_NAME, fsutil, winapi
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 DEFAULTS = {"tray": True, "notify_usb": True, "notify_space": True, "space_gb": 5, "space_percent": 10}
-COOLDOWN = {"repair": 6 * 3600, "usb2": 3600, "unstable": 1800, "disk_errors": 3600, "space": 6 * 3600, "back": 10 ** 9}
+COOLDOWN = {"repair": 6 * 3600, "usb2": 3600, "unstable": 1800, "disk_errors": 3600, "space": 6 * 3600, "back": 10 ** 9, "moved": 6 * 3600}
 FLAP_WINDOW, FLAP_COUNT = 600, 3
 
 TEXT = {
@@ -34,6 +34,9 @@ TEXT = {
     "repair_t": {"es": "{d}: necesita reparación", "en": "{d}: needs repair"},
     "repair_b": {"es": "Windows lo marcó como dañado, casi siempre porque se desconectó mientras escribía. Toca para repararlo en Dock Lab y ver por qué se cae.",
                  "en": "Windows flagged it as damaged, almost always because it dropped off during a write. Tap to repair it in Dock Lab and see why it drops."},
+    "moved_t": {"es": "{d} no está: {apps} no funciona", "en": "{d} is missing: {apps} won't work"},
+    "moved_b": {"es": "Moviste {n} carpeta(s) a {d} y ese disco no está conectado. Enciende o conecta el dock antes de abrir {apps}. Toca para ver tus carpetas movidas.",
+                "en": "You moved {n} folder(s) to {d} and that disk isn't connected. Turn on or plug in the dock before opening {apps}. Tap to see your moved folders."},
     "space_t": {"es": "Queda poco espacio en {d}", "en": "Low disk space on {d}"},
     "space_b": {"es": "Solo {free} libres. Toca para ver qué puedes liberar.", "en": "Only {free} free. Tap to see what you can free."},
     "back_t": {"es": "SpaceSweep sigue activo", "en": "SpaceSweep is still running"},
@@ -188,6 +191,21 @@ class Monitor:
         return [{"kind": "repair", "key": d, "page": "dock", "title": text("repair_t", d=d), "body": text("repair_b")}
                 for d in letters if self._ok("repair:" + d, "repair", now)]
 
+    def moved_step(self, moves, now):
+        """moves: mover.list_moves(). Warn once per drive (every 6 h) when linked folders point at a missing disk."""
+        missing = {}
+        for m in moves:
+            if m.get("link", True) and not m.get("target_ok"):
+                missing.setdefault(os.path.splitdrive(m["target"])[0].upper(), []).append(m)
+        out = []
+        for d, ms in sorted(missing.items()):
+            if not self._ok("moved:" + d, "moved", now):
+                continue
+            apps = ", ".join(sorted({m.get("app") or os.path.basename(m["src"]) for m in ms}))
+            out.append({"kind": "moved", "key": d, "page": "move", "title": text("moved_t", d=d, apps=apps),
+                        "body": text("moved_b", d=d, n=len(ms), apps=apps)})
+        return out
+
     def space_step(self, drive, usage, settings, now):
         if not usage or not usage.total:
             return []
@@ -234,8 +252,13 @@ class MonitorThread(threading.Thread):
             if do_events and devs:
                 items += self.rules.events_step(usbdisks.recent_events(minutes=10), now)
             if do_events:
-                from . import diskrepair
+                from . import diskrepair, mover
                 items += self.rules.repair_step(diskrepair.dirty_letters(), now)
+                # Ask Windows which letters answer (3 s limit each) instead of touching a dock disk that hangs.
+                present = {d["letter"].upper() for d in winapi.list_drives()}
+                moves = [dict(r, target_ok=os.path.splitdrive(r["target"])[0][:1].upper() in present)
+                         for r in fsutil.load_json(mover.RECORDS, [])]
+                items += self.rules.moved_step(moves, now)
             self._emit(items)
         if do_space:
             drive = os.environ.get("SystemDrive", "C:") + "\\"

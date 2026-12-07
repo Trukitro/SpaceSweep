@@ -10,6 +10,13 @@ Order of operations, so a failure at any step leaves the original untouched:
   4. rename the original to "<name>.spacesweep-old" (instant, same drive)
   5. create the junction; if that fails, rename the original back
   6. only now delete the old copy
+
+Since 1.7 the move is also checked against what the folder holds and where it goes
+(movesafety): it is refused on a disk Windows flagged for repair, needs an explicit OK
+when the app would break with the dock off, compares the content of a sample of files
+before the swap and through the link after it, and runs the app's own quick check
+(``cargo --version``...) before and after. If the app worked before and not after,
+everything is put back as it was.
 """
 
 import ctypes
@@ -99,11 +106,41 @@ def _make_junction(link, target):
         raise OSError(f"mklink failed: {out.strip()}")
 
 
-def move(job, src, dest_root, link=True):
+def safety(src, dest_root, job=None):
+    """Assessment for moving src to dest_root: {"level", "reasons", "info", "drive"}."""
+    from . import movesafety
+    info = movesafety.inspect(src, job)
+    drive = movesafety.drives().get(_drive(dest_root)[:1], {"letter": _drive(dest_root)[:1]})
+    level, reasons = movesafety.assess(info, drive)
+    return {"level": level, "reasons": reasons, "info": info, "drive": drive}
+
+
+def _undo_swap(src, old, target):
+    """Junction made, old copy still there: put the original back exactly as it was."""
+    if is_link_path(src):
+        os.rmdir(src)
+    os.rename(old, src)
+    shutil.rmtree(long_path(target), ignore_errors=True)
+
+
+def move(job, src, dest_root, link=True, ack=False):
+    from . import movesafety
     src = os.path.abspath(src)
     size, files, target = check(src, dest_root, link)
     if _has_links(src):
         raise ValueError("La carpeta contiene enlaces; no se mueve por seguridad / folder contains links")
+    if job:
+        job.update(message="checking", progress=-1)
+    verdict = safety(src, dest_root, job) if link else {"level": "ok", "reasons": [], "info": {}, "drive": {}}
+    if verdict["level"] == "block":
+        raise ValueError(movesafety.reasons_text(verdict["reasons"]) or "No es seguro mover esta carpeta a ese disco.")
+    if verdict["level"] == "danger" and not ack:
+        raise ValueError("Confirma que entiendes el riesgo: " + movesafety.reasons_text(verdict["reasons"]))
+    smoke = verdict["info"].get("smoke") or []
+    before = movesafety.run_smoke(smoke)
+    smoke_ok = [c for c, r in zip(smoke, before) if r["ok"]]
+    rels = movesafety.sample_files(src) if link else []
+    sums = movesafety.digests(src, rels)
     probe = src + ".spacesweep-locktest"
     try:
         os.rename(src, probe)
@@ -116,6 +153,8 @@ def move(job, src, dest_root, link=True):
         _copy_tree(src, target, job, size)
         if fsutil.dir_size(long_path(target))[:2] != (size, files):
             raise OSError("La copia no coincide / copy verification failed")
+        if movesafety.digests(target, rels) != sums:
+            raise OSError("El contenido copiado no coincide / copied content differs")
     except BaseException:
         shutil.rmtree(long_path(target), ignore_errors=True)
         raise
@@ -128,6 +167,20 @@ def move(job, src, dest_root, link=True):
             os.rename(old, src)
             shutil.rmtree(long_path(target), ignore_errors=True)
             raise
+        if job:
+            job.update(message="verifying", progress=-1)
+        try:
+            through_link = movesafety.digests(src, rels)
+        except OSError:
+            through_link = None
+        after = movesafety.run_smoke(smoke_ok)
+        broken = [r["cmd"] for r in after if not r["ok"]]
+        if through_link != sums or broken:
+            _undo_swap(src, old, target)
+            why = ("dejó de funcionar: " + ", ".join(broken)) if broken else "los archivos no se leían bien a través del enlace"
+            raise ValueError(f"Se deshizo el movimiento: {why}. La carpeta quedó como estaba en {_drive(src)}.")
+    else:
+        after = []
     if job:
         job.update(message="cleaning", progress=-1)
     fsutil.delete_contents(long_path(old))
@@ -135,9 +188,11 @@ def move(job, src, dest_root, link=True):
         os.rmdir(long_path(old))
     except OSError:
         pass
-    _record({"src": src, "target": target, "size": size, "files": files, "time": time.time(), "link": link})
-    return {"src": src, "target": target, "size": size, "files": files, "link": link,
-            "leftover": os.path.exists(old)}
+    info, drive = verdict["info"], verdict["drive"]
+    _record({"src": src, "target": target, "size": size, "files": files, "time": time.time(), "link": link,
+             "app": info.get("app"), "roles": info.get("roles", []), "usb": bool(drive.get("usb")), "level": verdict["level"]})
+    return {"src": src, "target": target, "size": size, "files": files, "link": link, "checked": len(rels),
+            "smoke": after, "level": verdict["level"], "leftover": os.path.exists(old)}
 
 
 def restore(job, src):
@@ -204,12 +259,28 @@ def suggestions():
         (os.path.join(home, ".rustup"), "dev"), (os.path.join(home, ".nuget", "packages"), "dev"),
         (os.path.join(os.environ.get("LOCALAPPDATA", ""), "Android", "Sdk"), "dev"),
     ]
+    from . import movesafety
     moved = {os.path.normcase(r["src"]) for r in fsutil.load_json(RECORDS, [])}
     out = []
+
+    def add(path, kind, instead_of=None, min_size=500 * 1024 * 1024):
+        if not os.path.isdir(path) or is_link_path(path) or os.path.normcase(path) in moved:
+            return 0
+        size = fsutil.dir_size(path)[0]
+        if size < min_size:
+            return 0
+        info = movesafety.quick(path)
+        out.append({"path": path, "kind": kind, "size": size, "instead_of": instead_of, "app": info.get("app"),
+                    "roles": info.get("roles", []), "hot": info.get("hot"), "on_path": bool(info.get("on_path")),
+                    "config": info.get("config", []), "smoke": bool(info.get("smoke"))})
+        return size
+
     for path, kind in cands:
-        if os.path.isdir(path) and not is_link_path(path) and os.path.normcase(path) not in moved:
-            size = fsutil.dir_size(path)[0]
-            if size >= 500 * 1024 * 1024:
-                out.append({"path": path, "kind": kind, "size": size})
+        prof = movesafety.profile_for(path)
+        subs = [os.path.join(path, s) for s in (prof or {}).get("safer", [])]
+        # A tool folder (programs on PATH, settings) is better split: move its cache, keep the rest on C:.
+        if subs and sum(add(s, kind, instead_of=path, min_size=300 * 1024 * 1024) for s in subs):
+            continue
+        add(path, kind)
     out.sort(key=lambda x: -x["size"])
     return out

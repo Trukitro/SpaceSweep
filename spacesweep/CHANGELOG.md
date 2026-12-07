@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.0 — 2026-12-07
+
+- **Move to another drive now checks the app keeps working.** Before moving it reads what the folder holds: programs (exe/dll, folders on PATH such as `.cargo\bin` or the Android `platform-tools`), settings files, caches or plain data, and whether a program from it is open. It also reads what the target disk is: a dock/USB disk or internal, SSD or spinning, and how many times it disconnected or was flagged for repair in the last 7 days.
+- Each target gets a verdict with the reasons in plain language. **Safe**, **Careful** (slower disk, or files missing while the dock is off), **Risk** (the app breaks while the dock is off: you must tick that you understand) or **Not allowed**. A disk Windows flagged for repair is never allowed. Programs or settings are never moved to a dock disk that keeps disconnecting. A folder with a running program must be closed first.
+- The dialog now proposes the best disk first (internal SSD, then internal HDD, then the dock) instead of the one with the most free space. It shows each disk's kind and stability.
+- **Safer suggestions:** instead of a whole tool folder, the list proposes only its heavy cache (`.gradle\caches`, `.cargo\registry` and `.cargo\git`). The programs and their settings stay on C:. Each suggestion shows what it holds.
+- **Proof after the move:** a sample of files is compared byte for byte before the swap and again through the link. The app's own check (`cargo --version`, `rustc --version`, `adb version`) runs before and after. If the app worked before and not after, the move is undone automatically and the folder is back as it was.
+- The tray warns when a disk holding moved folders isn't connected ("H: is missing: Rust (cargo) won't work"), at most every 6 hours per disk. The Moved folders list shows the same.
+
 ## 1.6.0 — 2026-12-07
 
 - **Startup apps** (new page, *Understand the drive* group): lists everything that starts when you sign in, including what Task Manager doesn't show. That covers Run keys (LM Studio appears as `electron.app.LM Studio`), Startup folders, Store apps (Teams, ChatGPT/Codex), scheduled tasks (OneDrive's own start-up task) and services set to Automatic (SQL Server, the ChatGPT/Codex sandbox service).

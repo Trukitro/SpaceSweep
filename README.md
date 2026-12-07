@@ -63,7 +63,7 @@ It's a small native window (pywebview + HTML/CSS/JS) on top of a pure-Python eng
 ### Organize
 - **Downloads**: exact copies, unfinished downloads, old installers, extracted zips; sort by type with **undo**.
 - **My folders**: Documents, Pictures and Videos by type, biggest files, old big files and likely leftovers; photos by EXIF date with **undo**.
-- **Move to another drive**: copy, verify and leave a junction, so programs keep the same path. Reversible with *Bring back*.
+- **Move to another drive**: copy, verify and leave a junction, so programs keep the same path. Before moving it checks what the folder holds (programs on PATH, settings, caches) and what the target is (dock/USB or internal, SSD or HDD, recent disconnects). It warns or refuses when the app would break with the dock off, and suggests moving only the cache. After moving it re-runs the app's own check (`cargo --version`, `adb version`) and undoes the move if the app stopped working. Reversible with *Bring back*.
 - **USB disks and docks**: how each dock is really connected (USB 2 vs USB 3 link, hubs in between, UASP or BOT driver, motherboard USB 2 ports), disk errors from the last 30 days with the worst disk pointed out, and whether it is unstable right now. Each finding explains how to fix it. Includes a live **port finder**, an uncached **speed test** per disk or all at once, a USB selective-suspend switch, and **moving data onto the disks** in archive mode (no junction, safe if the dock is unplugged). A failing disk can be **turned off** in Windows on its own (Home or USB disks), so it stops freezing the PC every time the dock is plugged in; the other disks keep working.
 
 ### Keep it clean

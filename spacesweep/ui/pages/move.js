@@ -17,7 +17,14 @@ Object.assign(I18N.es, { mv: {
   dism_analyze: "Analizar", dism_clean: "Limpiar con DISM", dism_need_admin: "Reinicia SpaceSweep como administrador para usar DISM.",
   dism_working: "DISM trabajando (puede tardar varios minutos)…", dism_rec: "Limpieza recomendada", dism_not_rec: "No hace falta limpiar",
   dism_freed: "DISM terminó: {size} liberados.", dism_t: "¿Limpiar WinSxS con DISM?",
-  dism_b: "Ejecuta «Dism /Online /Cleanup-Image /StartComponentCleanup». No uses la PC para cosas pesadas mientras corre." },
+  dism_b: "Ejecuta «Dism /Online /Cleanup-Image /StartComponentCleanup». No uses la PC para cosas pesadas mientras corre.",
+  instead: "En vez de {p} completo: los programas y la configuración se quedan en C:.",
+  r_runtime: "Ejecuta programas", r_config: "Tiene configuración", r_cache: "Caché", r_data: "Datos", r_hot: "Se usa a diario", r_path: "En el PATH", r_smoke: "Se comprueba",
+  d_ssd: "SSD interno", d_hdd: "Disco interno (mecánico)", d_usb: "Dock / USB", d_unknown: "Interno", d_flaky: "se desconectó {n} veces esta semana", d_repair: "Windows lo marcó para reparar",
+  lv_ok: "Seguro", lv_caution: "Con cuidado", lv_danger: "Riesgo: la app puede dejar de funcionar", lv_block: "No se permite",
+  inspecting: "Revisando qué hay en la carpeta y el disco…", ack: "Entiendo que si el disco no está conectado, la app no funcionará hasta que lo conecte.",
+  verified: "Comprobado: {n} archivos idénticos leídos a través del enlace.", smoke_ok: "{c} sigue funcionando.",
+  target_gone: "{d} no está conectado: {app} no encontrará sus archivos hasta que lo conectes.", safer_btn: "Mover solo {name}" },
 });
 Object.assign(I18N.en, { mv: {
   nav: "Move to another drive", title: "Move to another drive",
@@ -35,7 +42,14 @@ Object.assign(I18N.en, { mv: {
   dism_analyze: "Analyze", dism_clean: "Clean with DISM", dism_need_admin: "Restart SpaceSweep as administrator to use DISM.",
   dism_working: "DISM working (may take several minutes)…", dism_rec: "Cleanup recommended", dism_not_rec: "No cleanup needed",
   dism_freed: "DISM finished: {size} freed.", dism_t: "Clean WinSxS with DISM?",
-  dism_b: "Runs 'Dism /Online /Cleanup-Image /StartComponentCleanup'. Avoid heavy work on the PC while it runs." },
+  dism_b: "Runs 'Dism /Online /Cleanup-Image /StartComponentCleanup'. Avoid heavy work on the PC while it runs.",
+  instead: "Instead of the whole {p}: programs and settings stay on C:.",
+  r_runtime: "Runs programs", r_config: "Has settings", r_cache: "Cache", r_data: "Data", r_hot: "Used daily", r_path: "On PATH", r_smoke: "Gets checked",
+  d_ssd: "Internal SSD", d_hdd: "Internal disk (spinning)", d_usb: "Dock / USB", d_unknown: "Internal", d_flaky: "disconnected {n} times this week", d_repair: "Windows flagged it for repair",
+  lv_ok: "Safe", lv_caution: "Careful", lv_danger: "Risk: the app may stop working", lv_block: "Not allowed",
+  inspecting: "Checking what's in the folder and on the disk…", ack: "I understand that if the disk isn't connected, the app won't work until I connect it.",
+  verified: "Checked: {n} identical files read through the link.", smoke_ok: "{c} still works.",
+  target_gone: "{d} isn't connected: {app} won't find its files until you plug it in.", safer_btn: "Move only {name}" },
 });
 
 S.mv = { moves: null, sugg: null, dism: null };
@@ -52,12 +66,16 @@ function renderMoveBody() {
       <button class="btn" data-act="mv-other">${icon("plus")}${t("mv.other")}</button></div>`;
   html += !m.moves ? empty(I18N[S.lang].common.working, "clock") : !m.moves.length ? `<p class="muted">${t("mv.none_moved")}</p>`
     : `<div class="tbl-wrap"><table><tbody>${m.moves.map((x, i) => `<tr><td><b>${esc(pp(x.src))}</b>
-        <div class="small muted">${(x.link ? x.linked : true) && x.target_ok ? `${t(x.link ? "mv.now_at" : "mv.archived")} <span class="mono">${esc(x.target)}</span>` : `<span class="badge b-danger">${t("mv.broken")}</span>`}</div></td>
+        ${x.app ? `<span class="small muted">${esc(x.app)}</span>` : ""}
+        <div class="small muted">${(x.link ? x.linked : true) && x.target_ok ? `${t(x.link ? "mv.now_at" : "mv.archived")} <span class="mono">${esc(x.target)}</span>${x.usb ? ` <span class="badge b-warn">${t("mv.d_usb")}</span>` : ""}`
+          : x.link && x.linked ? `<span class="badge b-danger wrap">${t("mv.target_gone", { d: x.target.slice(0, 2), app: x.app || base(x.src) })}</span>` : `<span class="badge b-danger">${t("mv.broken")}</span>`}</div></td>
         <td class="num">${size(x.size)}</td><td class="small">${date(x.time)}</td>
         <td class="act">${openBtn(x.target)}<button class="btn sm" data-act="mv-restore" data-i="${i}">${icon("undo")}${t("mv.restore")}</button></td></tr>`).join("")}</tbody></table></div>`;
   html += `</div><div class="card"><h2>${icon("brain")}${t("mv.suggest")}</h2><p class="lead">${t("mv.suggest_d")}</p>`;
   html += !m.sugg ? empty(I18N[S.lang].common.working, "clock") : !m.sugg.length ? `<p class="muted">${t("mv.none_suggest")}</p>`
-    : `<div class="tbl-wrap"><table><tbody>${m.sugg.map((x, i) => `<tr><td><b>${esc(pp(x.path))}</b></td>
+    : `<div class="tbl-wrap"><table><tbody>${m.sugg.map((x, i) => `<tr><td><b>${esc(pp(x.path))}</b>${x.app ? ` <span class="small muted">${esc(x.app)}</span>` : ""}
+        ${x.instead_of ? `<div class="small muted">${t("mv.instead", { p: pp(x.instead_of) })}</div>` : ""}
+        <div class="row" style="gap:4px;margin-top:4px;flex-wrap:wrap">${mvRoleBadges(x)}</div></td>
         <td><span class="badge b-info">${t("mv.k_" + x.kind)}</span></td><td class="num">${size(x.size)}</td>
         <td class="act">${openBtn(x.path)}<button class="btn sm primary" data-act="mv-move" data-path="${esc(x.path)}">${t("mv.move")}</button></td></tr>`).join("")}</tbody></table></div>`;
   $("#mvBody").innerHTML = html + `</div>`;
@@ -74,26 +92,90 @@ async function moveLoad(refresh = true) {
   } catch (e) { fail(e); } finally { S.mv.loading = false; }
 }
 
+function mvRoleBadges(x) {
+  const b = [];
+  for (const r of x.roles || []) b.push(`<span class="badge ${r === "runtime" || r === "config" ? "b-warn" : "b-muted"}">${t("mv.r_" + r)}</span>`);
+  if (x.on_path) b.push(`<span class="badge b-warn">${t("mv.r_path")}</span>`);
+  if (x.hot) b.push(`<span class="badge b-muted">${t("mv.r_hot")}</span>`);
+  if (x.smoke) b.push(`<span class="badge b-safe">${t("mv.r_smoke")}</span>`);
+  return b.join("");
+}
+
+const MV_LEVEL = { ok: "b-safe", caution: "b-warn", danger: "b-danger", block: "b-never" };
+const mvDriveKind = d => (d.usb ? "usb" : d.media === "ssd" ? "ssd" : d.media === "hdd" ? "hdd" : "unknown");
+const mvRank = d => (d.usb ? 2 : 0) + (d.media === "ssd" ? 0 : 1);
+
+async function mvDriveInfo() {
+  if (S.mv.drv && Date.now() - S.mv.drv.at < 300000) return S.mv.drv;
+  const res = await runJob(api("move_drives"), $("#mvTask"), t("mv.checking"));
+  if (res) S.mv.drv = { at: Date.now(), ...res };
+  return S.mv.drv;
+}
+
+async function mvShowSafety(src, root) {
+  const box = $("#mvRisk"), yes = $(".modal [data-yes]");
+  if (!box) return;
+  const token = (S.mv.riskToken = (S.mv.riskToken || 0) + 1);
+  box.innerHTML = `<div class="row muted small"><span class="spinner"></span>${t("mv.inspecting")}</div>`;
+  if (yes) yes.disabled = true;
+  let v;
+  try {
+    const start = await api("move_safety", src, root);
+    for (;;) {
+      const j = await api("job", start);
+      if (j.status === "done") { v = j.result; break; }
+      if (j.status === "error" || j.status === "cancelled") throw new Error(j.error || j.status);
+      await sleep(300);
+    }
+  } catch (e) { if (token === S.mv.riskToken) box.innerHTML = `<p class="small">${esc(e.message || e)}</p>`; return; }
+  if (token !== S.mv.riskToken || !$("#mvRisk")) return;
+  S.mv.level = v.level;
+  const lis = v.reasons.map(r => `<li>${L(r)}</li>`).join("");
+  const safer = (v.info.safer || []).map(p => `<button class="btn sm" data-act="mv-safer" data-path="${esc(p)}">${t("mv.safer_btn", { name: base(p) })}</button>`).join("");
+  box.innerHTML = `<div class="row" style="margin:10px 0 4px"><span class="badge ${MV_LEVEL[v.level]}">${t("mv.lv_" + v.level)}</span>
+      ${v.info.app ? `<span class="small muted">${esc(v.info.app)}</span>` : ""}</div>
+    ${lis ? `<ul class="small" style="margin:6px 0 8px 18px;padding:0;display:grid;gap:4px">${lis}</ul>` : ""}
+    ${safer ? `<div class="row" style="gap:6px;flex-wrap:wrap">${safer}</div>` : ""}
+    ${v.level === "danger" ? `<label class="row small" style="margin-top:10px"><input type="checkbox" id="mvAck">${t("mv.ack")}</label>` : ""}`;
+  if (yes) yes.disabled = v.level === "block" || v.level === "danger";
+  S.mv.ack = false;
+}
+
 async function moveFolder(src) {
-  const drives = S.drives.filter(d => d.type === "fixed" && d.root[0].toUpperCase() !== src[0].toUpperCase());
+  let info;
+  try { info = await mvDriveInfo(); } catch (e) { return fail(e); }
+  const letter = src[0].toUpperCase();
+  const drives = Object.values((info && info.drives) || {}).filter(d => d.letter !== letter && d.letter !== info.system &&
+    (d.fs || "").toUpperCase() === "NTFS").sort((a, b) => mvRank(a) - mvRank(b) || b.free - a.free);
   if (!drives.length) return toast(t("mv.no_drive"), true);
-  const best = drives.reduce((a, b) => (b.free > a.free ? b : a));
-  S.mv.dest = best.root;  // updated by the radio buttons (the dialog is gone once it resolves)
-  const pick = await modal({
+  const best = drives.find(d => !d.dirty && !d.repair_requests) || drives[0];
+  S.mv.dest = best.letter + ":\\";  // updated by the radio buttons (the dialog is gone once it resolves)
+  S.mv.src = src; S.mv.switchTo = null; S.mv.level = null;
+  const label = d => (S.drives.find(x => x.letter === d.letter) || {}).label || "";
+  const pending = modal({
     title: t("mv.pick_drive", { name: base(src) }),
-    body: `<p class="muted">${t("mv.how")}</p><label class="muted">${t("mv.to")}</label>
-      <div style="display:grid;gap:6px;margin-top:6px">${drives.map(d => `<label class="row"><input type="radio" name="mvDrive" value="${esc(d.root)}" ${d === best ? "checked" : ""}>
-        <b>${esc(d.letter)}:</b> ${esc(d.label)} <span class="muted small">${t("mv.free", { size: size(d.free) })}</span></label>`).join("")}</div>`,
+    body: `<p class="muted small">${t("mv.how")}</p><label class="muted">${t("mv.to")}</label>
+      <div style="display:grid;gap:6px;margin-top:6px">${drives.map(d => `<label class="row"><input type="radio" name="mvDrive" value="${esc(d.letter)}:\\" ${d === best ? "checked" : ""}>
+        <b>${esc(d.letter)}:</b> ${esc(label(d))} <span class="badge ${d.usb ? "b-warn" : "b-muted"}">${t("mv.d_" + mvDriveKind(d))}</span>
+        <span class="muted small">${t("mv.free", { size: size(d.free) })}</span>
+        ${d.dirty || d.repair_requests ? `<span class="badge b-danger">${t("mv.d_repair")}</span>` : d.remounts >= 2 ? `<span class="small" style="color:var(--warn)">${t("mv.d_flaky", { n: d.remounts })}</span>` : ""}</label>`).join("")}</div>
+      <div id="mvRisk"></div>`,
     ok: t("mv.move"),
   });
-  if (!pick) return;
+  mvShowSafety(src, S.mv.dest);
+  const pick = await pending;
+  S.mv.riskToken++;
+  if (!pick) { if (S.mv.switchTo) moveFolder(S.mv.switchTo); return; }
   const dest = S.mv.dest + "SpaceSweep";
   try {
     if (S.page !== "move") go("move");
-    const res = await runJob(api("move_run", src, dest, true), $("#mvJob"), t("mv.moving"));
+    const res = await runJob(api("move_run", src, dest, true, !!S.mv.ack), $("#mvJob"), t("mv.moving"));
     if (!res) return;
     toast(t("mv.done", { name: base(src), target: res.target, size: size(res.size) }));
+    const ok = (res.smoke || []).filter(r => r.ok).map(r => r.cmd);
+    toast(t("mv.verified", { n: res.checked }) + (ok.length ? " " + t("mv.smoke_ok", { c: ok.join(", ") }) : ""));
     if (res.leftover) toast(t("mv.leftover", { path: src + ".spacesweep-old" }), true);
+    S.mv.drv = null;
     loadDrives();
     moveLoad();
   } catch (e) { fail(e); }
@@ -113,11 +195,15 @@ function renderDismCard() {
       : `<p class="muted small">${t("mv.dism_need_admin")}</p>`}</div>`;
 }
 
-CHANGE_HOOKS.push(el => { if (el.name === "mvDrive") S.mv.dest = el.value; });
+CHANGE_HOOKS.push(el => {
+  if (el.name === "mvDrive") { S.mv.dest = el.value; mvShowSafety(S.mv.src, el.value); }
+  if (el.id === "mvAck") { S.mv.ack = el.checked; const yes = $(".modal [data-yes]"); if (yes && S.mv.level === "danger") yes.disabled = !el.checked; }
+});
 PAGE_RENDERERS.push(renderMove);
 PAGE_ENTER.move = () => moveLoad(false);
 Object.assign(ACTIONS, {
   "mv-move": el => moveFolder(el.dataset.path),
+  "mv-safer": el => { S.mv.switchTo = el.dataset.path; const no = $(".modal [data-no]"); if (no) no.click(); },
   "mv-other": async () => { const p = await pickFolder(); if (p) moveFolder(p); },
   "ex-move": el => moveFolder(el.dataset.path),
   "mv-restore": async el => {

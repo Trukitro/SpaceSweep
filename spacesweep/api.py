@@ -139,9 +139,27 @@ class Api:
         size, files, target = mover.check(src, dest_root, bool(link))
         return {"size": size, "files": files, "target": target}
 
-    def move_run(self, src, dest_root, link=True):
+    def move_run(self, src, dest_root, link=True, ack=False):
         from . import mover
-        return self._jobs.start("move", mover.move, src, dest_root, bool(link))
+        return self._jobs.start("move", mover.move, src, dest_root, bool(link), bool(ack))
+
+    def move_drives(self):
+        """Every drive with dock/USB, SSD/HDD and stability over the last 7 days."""
+        from . import movesafety
+        return self._jobs.start("move-drives", lambda job: {"drives": movesafety.drives(job),
+                                                             "system": os.environ.get("SystemDrive", "C:")[0].upper()})
+
+    def move_safety(self, src, dest_root):
+        """Verdict for one folder and one target drive (inspection is cached)."""
+        from . import mover
+
+        def run(job):
+            v = mover.safety(self._folder(src), dest_root, job)
+            info = v["info"]
+            return {"level": v["level"], "reasons": v["reasons"], "drive": v["drive"],
+                    "info": {k: info.get(k) for k in ("app", "roles", "hot", "config", "on_path", "running", "safer", "prefer", "used_days", "files")},
+                    "smoke": [" ".join([os.path.basename(c[0])] + c[1:]) for c in info.get("smoke", [])]}
+        return self._jobs.start("move-safety", run)
 
     def move_restore(self, src):
         from . import mover
