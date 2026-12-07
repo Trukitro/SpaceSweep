@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0 — 2026-12-07
+
+- **Startup apps** (new page, *Understand the drive* group): lists everything that starts when you sign in, including what Task Manager doesn't show. That covers Run keys (LM Studio appears as `electron.app.LM Studio`), Startup folders, Store apps (Teams, ChatGPT/Codex), scheduled tasks (OneDrive's own start-up task) and services set to Automatic (SQL Server, the ChatGPT/Codex sandbox service).
+- For each entry: **how many seconds after sign-in it started**, measured from its process start time. It also shows the memory and CPU it uses now, an estimated impact, and a plain-language note on what it is and whether it's safe to turn off. A timeline shows what started when, and the last 15 boots are kept so you can compare.
+- **A switch per entry** that works the way Windows does: the Task Manager flag for Run/Startup folder entries, the Store app's own startup state, `schtasks` for tasks and Automatic → Manual for services (the previous type is remembered). Nothing is deleted, and turning an entry back on restores it exactly. Entries for all users and services ask for administrator once. Windows Defender can't be turned off here.
+- **Close now** for a running startup app, after a confirmation.
+
 ## 1.5.0 — 2026-12-05
 
 - **Repair disks** (Dock Lab page): explains why Windows keeps asking to *Scan and fix* a drive. Windows asks while NTFS has the drive flagged as damaged, almost always because it dropped off in the middle of a write. **Check disks** lists every flagged or unstable drive with the evidence from the last 7 days: how many times it disconnected and came back, how many times Windows asked to check it, writes that could not be saved, read/write retries, and whether it is plugged in through a hub.

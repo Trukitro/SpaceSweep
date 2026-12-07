@@ -405,6 +405,19 @@ class Api:
         from . import recordings
         return self._jobs.start("recordings", recordings.scan)
 
+    # ------------------------------------------------------------ startup apps (v1.6)
+    def startup_scan(self):
+        from . import startup
+        return self._jobs.start("startup", startup.scan)
+
+    def startup_set(self, kind, ref, enabled, delayed=False):
+        from . import startup
+        return startup.set_enabled(str(kind), dict(ref or {}), bool(enabled), bool(delayed))
+
+    def startup_close(self, exe):
+        from . import startup
+        return startup.close_now(str(exe or ""))
+
     # ------------------------------------------------------------ component store (v0.5)
     def dism_analyze(self):
         from . import winmaint

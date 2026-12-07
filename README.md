@@ -56,6 +56,7 @@ It's a small native window (pywebview + HTML/CSS/JS) on top of a pure-Python eng
 
 ### Understand the drive
 - **Disk explorer**: a parallel scan of any drive or folder with instant drill-down, the largest files, space by type, and space that couldn't be read.
+- **Startup apps**: everything that starts at sign-in, including scheduled tasks and services that Task Manager doesn't show. For each one it shows how many seconds after sign-in it started and the memory it uses, and gives you a switch to turn it off the way Windows does.
 - **History**: compare two dates to see **what grew**, down to the most specific folder. It also charts used space and cache growth.
 - **Export report**: a shareable HTML page plus CSV files for Excel. Paths under your user folder are written as `~\…`.
 

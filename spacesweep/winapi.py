@@ -266,6 +266,10 @@ TOOLS = {
     "apps": "ms-settings:appsfeatures",
     "protection": ["SystemPropertiesProtection.exe"],
     "performance": ["SystemPropertiesPerformance.exe"],
+    "startupapps": "ms-settings:startupapps",
+    "taskmgr": ["taskmgr.exe", "/0", "/startup"],
+    "services": "services.msc",
+    "tasks": "taskschd.msc",
 }
 
 
