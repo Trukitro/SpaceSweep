@@ -81,6 +81,63 @@ def items(bins=None):
     return out
 
 
+def _key(path):
+    return os.path.normcase(os.path.realpath(path))
+
+
+def locate(paths, since, until, bins=None):
+    """{key: (info_path, data_path)} for the given original paths, deleted between since and until."""
+    wanted, out = {_key(p) for p in paths}, {}
+    for b in bins if bins is not None else _bins():
+        try:
+            names = [n for n in os.listdir(b) if n.startswith("$I")]
+        except OSError:
+            continue
+        for name in names:
+            ipath, rpath = os.path.join(b, name), os.path.join(b, "$R" + name[2:])
+            try:
+                with open(ipath, "rb") as fh:
+                    meta = parse_info(fh.read())
+            except OSError:
+                continue
+            if not meta or not since - 5 <= meta[2] <= until + 5 or not os.path.lexists(rpath):
+                continue
+            key = _key(meta[0])
+            if key in wanted:
+                out[key] = (ipath, rpath)
+    return out
+
+
+def put_back(paths, since, until, bins=None, job=None):
+    """Return deleted items to where they were. Never overwrites what is there now."""
+    found = locate(paths, since, until, bins)
+    restored, errors = 0, []
+    for i, p in enumerate(paths, 1):
+        hit = found.get(_key(p))
+        name = os.path.basename(p)
+        if job:
+            job.check()
+            job.update(current=p, progress=i / len(paths))
+        if not hit:
+            errors.append(f"{name}: ya no está en la Papelera / no longer in the Recycle Bin")
+            continue
+        if os.path.lexists(p):
+            errors.append(f"{name}: ya hay otro con ese nombre en su sitio / something with that name is already there")
+            continue
+        try:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            os.rename(fsutil.long_path(hit[1]), fsutil.long_path(p))
+            restored += 1
+        except OSError as exc:
+            errors.append(f"{name}: {exc}")
+            continue
+        try:
+            os.remove(hit[0])
+        except OSError:
+            pass  # an orphan $I is harmless: Windows ignores it
+    return {"restored": restored, "errors": errors}
+
+
 def summary(bins=None):
     its = items(bins)
     buckets = {}
@@ -92,21 +149,28 @@ def summary(bins=None):
 
 def empty_older_than(days, bins=None, job=None):
     """Permanently delete Recycle Bin items deleted more than `days` days ago."""
+    from . import activity
     freed = removed = failed = 0
-    for i in items(bins):
-        if i["age_days"] < days:
-            continue
-        try:
-            if os.path.isdir(i["data"]) and not fsutil.is_link_path(i["data"]):
-                fsutil.delete_contents(fsutil.long_path(i["data"]))
-                os.rmdir(fsutil.long_path(i["data"]))
-            else:
-                os.remove(fsutil.long_path(i["data"]))
-            os.remove(i["info"])
-            freed += i["size"]
-            removed += 1
-        except OSError:
-            failed += 1
-        if job and (removed + failed) % 50 == 0:
-            job.check()
+    trail = activity.Trail()
+    try:
+        for i in items(bins):
+            if i["age_days"] < days:
+                continue
+            try:
+                if os.path.isdir(i["data"]) and not fsutil.is_link_path(i["data"]):
+                    fsutil.delete_contents(fsutil.long_path(i["data"]))
+                    os.rmdir(fsutil.long_path(i["data"]))
+                else:
+                    os.remove(fsutil.long_path(i["data"]))
+                os.remove(i["info"])
+                freed += i["size"]
+                removed += 1
+                trail.add(i["original"], i["size"])
+            except OSError:
+                failed += 1
+            if job and (removed + failed) % 50 == 0:
+                job.check()
+    finally:
+        if removed:
+            activity.add("bin_empty", size=freed, freed=freed, files=removed, items=trail.items(), days=days, auto=activity.is_auto(job))
     return {"freed": freed, "removed": removed, "failed": failed, "days": days}

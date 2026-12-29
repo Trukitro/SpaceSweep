@@ -68,6 +68,7 @@ It's a small native window (pywebview + HTML/CSS/JS) on top of a pure-Python eng
 - **USB disks and docks**: how each dock is really connected (USB 2 vs USB 3 link, hubs in between, UASP or BOT driver, motherboard USB 2 ports), disk errors from the last 30 days with the worst disk pointed out, and whether it is unstable right now. Each finding explains how to fix it. Includes a live **port finder**, an uncached **speed test** per disk or all at once, a USB selective-suspend switch, and **moving data onto the disks** in archive mode (no junction, safe if the dock is unplugged). A failing disk can be **turned off** in Windows on its own (Home or USB disks), so it stops freezing the PC every time the dock is plugged in; the other disks keep working.
 
 ### Keep it clean
+- **Activity**: a log of everything SpaceSweep deleted, moved or changed, including automatic runs, with **undo** where it is possible.
 - **Automatic**: Windows scheduled tasks with no resident process and no admin rights:
   - a daily low-space notification;
   - a weekly safe cleanup, optionally including old Recycle Bin items;
@@ -137,6 +138,7 @@ spacesweep/
   duplicates.py   exact duplicates, backup mode, hard links   photos.py      similar photos (shell thumbnails + dHash)
   devprojects.py  regenerable folders in code projects        inventory.py   programs, games, dev tools, AI models
   compress.py     transparent NTFS compression                planner.py     "free N GB" plan
+  activity.py     log of every change, and undo
   candidates.py   finds big folders that can leave the drive and picks the right disk for each
   mover.py        move to another drive behind a junction     recordings.py  game capture folders
   recyclebin.py   $I/$R parsing, empty-older-than             winmaint.py    DISM, restore points

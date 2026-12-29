@@ -141,7 +141,8 @@ def check_deletable(path):
     if norm in protected_paths():
         raise ValueError(f"Refusing to delete a protected folder: {path}")
     win = _norm(os.environ.get("SystemRoot", r"C:\Windows"))
-    if norm.startswith(win + os.sep) and "\\temp" not in norm and "softwaredistribution" not in norm:
+    inside = norm[len(win) + 1:].split(os.sep) if norm.startswith(win + os.sep) else None
+    if inside and (len(inside) < 2 or inside[0] not in ("temp", "softwaredistribution")):
         raise ValueError(f"Refusing to delete inside Windows: {path}")
 
 
@@ -153,7 +154,7 @@ def _remove_file(path):
         os.remove(path)
 
 
-def delete_contents(root, older_than_days=0, job=None, on_progress=None):
+def delete_contents(root, older_than_days=0, job=None, on_progress=None, on_delete=None):
     """Delete everything inside root (root itself stays). Files in use are skipped, not forced.
 
     Returns (freed_bytes, deleted_files, skipped_files).
@@ -190,6 +191,8 @@ def delete_contents(root, older_than_days=0, job=None, on_progress=None):
                         _remove_file(entry.path)
                     freed += st.st_size
                     deleted += 1
+                    if on_delete:
+                        on_delete(entry.path, st.st_size)
                 except OSError:
                     skipped += 1
                 if job and (deleted + skipped) % 500 == 0:
@@ -265,12 +268,14 @@ def stale_units(root, days, job=None, skip=(), now=None):
     return out
 
 
-def delete_unit(path, job=None):
+def delete_unit(path, job=None, on_delete=None):
     """Delete one unit from stale_units. Returns (freed, deleted, skipped); a folder in use is left whole."""
     if not os.path.isdir(path):
         try:
             size = os.path.getsize(path)
             _remove_file(path)
+            if on_delete:
+                on_delete(path, size)
             return size, 1, 0
         except OSError:
             return 0, 0, 1
@@ -279,7 +284,7 @@ def delete_unit(path, job=None):
         os.rename(path, doomed)  # Windows refuses while a program has any file inside open
     except OSError:
         return 0, 0, 1
-    res = delete_contents(long_path(doomed), 0, job)
+    res = delete_contents(long_path(doomed), 0, job, on_delete=on_delete)
     try:
         os.rmdir(long_path(doomed))
     except OSError:

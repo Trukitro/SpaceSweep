@@ -17,7 +17,7 @@ import tempfile
 import time
 from xml.sax.saxutils import escape
 
-from . import APP_NAME, cleanup, fsutil, history, organizer, winapi
+from . import activity, APP_NAME, cleanup, fsutil, history, organizer, winapi
 from .jobs import Job
 
 TASK_FOLDER = APP_NAME
@@ -297,8 +297,10 @@ def run_downloads_rules(rules, folder=None, notifier=notify):
     job = Job("auto-downloads")
     analysis = organizer.analyze_downloads(job, folder, _lang(), installer_days=rules["installer_days"])
     victims = pick_download_deletions(analysis, rules)
+    started = time.time()
     deleted = fsutil.delete_paths([v["path"] for v in victims], permanent=False) if victims else []
     ok = [r for r in deleted if r["ok"]]
+    activity.log_deleted(deleted, False, started, auto=True)
     moved = 0
     if rules["organize"]:
         fresh = organizer.analyze_downloads(job, folder, _lang())
@@ -323,7 +325,7 @@ def run_clean_safe(notifier=notify):
     days = get_settings()["weekly_clean"].get("recycle_days", 0)
     if days:
         from . import recyclebin
-        rb = recyclebin.empty_older_than(days)
+        rb = recyclebin.empty_older_than(days, job=job)
         freed += rb["freed"]
         report["items"].append({"id": "recycle_bin_old", "freed": rb["freed"]})
     log_action("clean", {"drive": drive, "freed": freed, "items": [i["id"] for i in report["items"] if i["freed"]]})

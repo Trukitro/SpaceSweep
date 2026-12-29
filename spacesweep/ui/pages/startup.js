@@ -175,7 +175,7 @@ async function startupToggle(el) {
   }
   el.disabled = true;
   try {
-    const res = await api("startup_set", it.kind, it.ref, on, !!it.delayed);
+    const res = await api("startup_set", it.kind, it.ref, on, !!it.delayed, it.name);
     if (res && res.ok) {
       it.enabled = on;
       const key = it.kind === "service" ? (on ? "su.svc_on_ok" : "su.svc_off_ok") : (on ? "su.on_ok" : "su.off_ok");

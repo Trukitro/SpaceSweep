@@ -114,7 +114,7 @@ function candCard(c) {
   if (c && c.items.length) html += `<div class="tbl-wrap"><table><tbody>${c.items.map((x, i) => `<tr><td><b style="overflow-wrap:anywhere">${esc(pp(x.path))}</b>
       <div class="small muted">${t("mv.c_" + x.kind, { n: x.kind === "versions" ? x.names.length : x.days, keep: (x.keep || []).join(", ") })}</div>
       ${(x.used_by || []).length ? `<div class="small" style="color:var(--warn)">${t("mv.c_used", { who: x.used_by.slice(0, 4).join(", ") + (x.used_by.length > 4 ? "…" : "") })}</div>` : ""}
-      <span class="badge ${x.dest ? "b-safe" : "b-warn"}" style="margin-top:4px">${x.dest ? t("mv.c_to", { d: x.dest + ":" }) : t("mv.c_nodisk")}</span></td>
+      <span class="badge ${x.dest ? "b-safe" : "b-warn"}" style="margin-top:4px">${x.dest ? t("mv.c_to", { d: x.dest + ":" }) : t("mv.c_nodisk")}</span> ${backBadge("undo")}</td>
       <td class="num">${size(x.size)}</td>
       <td class="act">${openBtn(x.path)}<button class="btn sm primary" data-act="cd-move" data-i="${i}" ${x.dest ? "" : "disabled"}>${t(x.kind === "versions" ? "mv.ver_btn" : "mv.move")}</button></td></tr>`).join("")}</tbody></table></div>`;
   return html + "</div>";
@@ -267,7 +267,7 @@ Object.assign(ACTIONS, {
     const x = S.mv.cand.items[+el.dataset.i];
     if (x.kind !== "versions") return moveFolder(x.path, { dest: x.dest, link: x.link });
     const ok = await modal({ title: t("mv.ver_t", { n: x.names.length, name: base(x.path) }), ok: t("mv.ver_btn"),
-      body: `<p style="overflow-wrap:anywhere">${t("mv.ver_b", { dest: x.dest + ":\\SpaceSweep", size: size(x.size), keep: x.keep.join(", "), d: x.path.slice(0, 2) })}</p>${x.dest_lost ? `<div class="note warn">${icon("alert")}<div>${t("mv.ver_lost", { d: x.dest + ":", n: x.dest_lost })}</div></div>` : ""}` });
+      body: `<p style="overflow-wrap:anywhere">${t("mv.ver_b", { dest: x.dest + ":\\SpaceSweep", size: size(x.size), keep: x.keep.join(", "), d: x.path.slice(0, 2) })}</p><p>${backBadge("undo")}</p>${x.dest_lost ? `<div class="note warn">${icon("alert")}<div>${t("mv.ver_lost", { d: x.dest + ":", n: x.dest_lost })}</div></div>` : ""}` });
     if (!ok) return;
     try {
       const res = await runJob(api("versions_archive", x.path, x.names, x.dest + ":\\SpaceSweep"), $("#mvJob"), t("mv.moving"));

@@ -300,3 +300,8 @@ td.act { width: 1%; white-space: nowrap; text-align: right; }
 #page-dock table td { vertical-align: top; }
 #page-dock .note { margin: 8px 0; }
 #page-dock details { margin-top: 10px; }
+
+/* the same card for every proposal */
+.proposal { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 4px 0 10px; font-size: 13px; }
+.proposal dt { font-weight: 600; } .proposal dd { margin: 0; }
+.filelist { max-height: 320px; overflow: auto; margin-top: 8px; }

@@ -156,7 +156,7 @@ async function deletePaths(scope, paths, box) {
     (paths.length > 12 ? `<li class="muted">${t("explorer.more", { n: num(paths.length - 12) })}</li>` : "");
   const ok = await modal({
     title: `${perm ? t("common.delete_perm") : t("common.recycle")} — ${num(paths.length)}`,
-    body: `<ul>${list}</ul><div class="note ${perm ? "warn" : ""}">${icon(perm ? "alert" : "infoc")}<div>${perm ? t("common.perm_note") : t("common.recycle_note")}</div></div>`,
+    body: `<ul>${list}</ul><p>${backBadge(perm ? "gone" : "bin")}</p><div class="note ${perm ? "warn" : ""}">${icon(perm ? "alert" : "infoc")}<div>${perm ? t("common.perm_note") : t("common.recycle_note")}</div></div>`,
     ok: perm ? t("common.delete_perm") : t("common.recycle"), okClass: perm ? "danger" : "primary",
   });
   if (!ok) return null;
@@ -251,7 +251,7 @@ function renderHome() {
   const feats = [["plan", "check", "plan.nav"], ["cleanup", "sweep", "nav.cleanup"], ["compress", "package", "cmp.nav"], ["projects", "code", "proj.nav"], ["programs", "app", "prog.nav"],
     ["games", "game", "games.nav"], ["devtools", "brain", "dev.nav"], ["duplicates", "copy", "nav.duplicates"],
     ["photos", "image", "ph.nav"], ["recordings", "game", "rec.nav"], ["explorer", "pie", "nav.explorer"], ["history", "history", "hist.nav"],
-    ["downloads", "download", "nav.downloads"], ["folders", "folder", "nav.folders"], ["move", "disk", "mv.nav"], ["usb", "disk", "usb.nav"], ["auto", "clock", "auto.nav"], ["news", "history", "news.nav"]];
+    ["downloads", "download", "nav.downloads"], ["folders", "folder", "nav.folders"], ["move", "disk", "mv.nav"], ["usb", "disk", "usb.nav"], ["activity", "undo", "act.nav"], ["auto", "clock", "auto.nav"], ["news", "history", "news.nav"]];
   $("#page-home").innerHTML = head(t("home.title"), t("home.sub"),
       I18N[S.lang].rep ? `<button class="btn" data-act="report">${icon("file")}${t("rep.btn")}</button>` : "") +
     `<div class="task hidden" id="repTask"></div><div id="homeHint"></div>` +
@@ -300,10 +300,11 @@ function clRow(it) {
   if (it.tool) acts.push(`<button class="btn sm" data-act="tool" data-tool="${it.tool}">${icon("open")}${t("cleanup.open_settings")}</button>`);
   let html = `<tr class="${selectable && !ok ? "disabled" : ""}">
     <td class="chk">${selectable ? `<input type="checkbox" data-clsel="${it.id}" ${ok ? "" : "disabled"} ${ok && S.cl.sel.has(it.id) ? "checked" : ""}>` : icon(RULE_ICONS[it.icon] || "file")}</td>
-    <td class="what"><b>${L(it.name)}</b><span>${L(it.what)}</span>${badges.length ? `<div class="row" style="margin-top:6px">${badges.join("")}</div>` : ""}</td>
+    <td class="what"><b>${L(it.name)}</b><span>${L(it.what)}</span>${it.back ? `<div class="row" style="margin-top:6px">${backBadge(it.back)}</div>` : ""}${badges.length ? `<div class="row" style="margin-top:6px">${badges.join("")}</div>` : ""}</td>
     <td class="num">${sizeCell}</td><td style="max-width:260px">${where}</td><td class="effect">${mdCode(L(it.effect))}</td><td class="act">${acts.join("")}</td></tr>`;
   if (c_open(it.id) && it.paths.length) {
-    html += `<tr class="details-row"><td></td><td colspan="5"><div class="subpaths">${it.paths.map(p =>
+    html += `<tr class="details-row"><td></td><td colspan="5">${it.back ? proposalCard({ back: it.back, why: t("pr.w_" + it.why) }) +
+      `<button class="btn sm" style="margin-bottom:8px" data-act="cl-files" data-id="${it.id}">${icon("file")}${t("pr.files_btn")}</button>` : ""}<div class="subpaths">${it.paths.map(p =>
       `<div><span class="path">${esc(pp(p.path))}</span><span class="num small">${size(p.size)}</span>${openBtn(p.path)}</div>`).join("")}</div></td></tr>`;
   }
   return html;
@@ -357,7 +358,7 @@ function renderCleanupReport() {
     <div class="tbl-wrap"><table><thead><tr><th>${t("common.what")}</th><th class="num">${t("cleanup.freed")}</th><th class="num">${t("cleanup.deleted")}</th>
     <th class="num">${t("cleanup.skipped")}</th><th>${t("cleanup.note")}</th></tr></thead><tbody>${r.items.map(i => `<tr><td>${L(i.name)}</td>
     <td class="num">${size(i.freed)}</td><td class="num">${num(i.deleted)}</td><td class="num">${num(i.skipped)}</td><td class="small muted">${L(i.note)}</td></tr>`).join("")}
-    </tbody></table></div><div class="row" style="margin-top:10px"><span class="grow"></span><button class="btn ghost sm" data-act="cl-hide-report">${t("common.close")}</button></div></div>`;
+    </tbody></table></div><div class="row" style="margin-top:10px"><span class="grow"></span><button class="btn sm" data-act="nav" data-page="activity">${icon("undo")}${t("act.see")}</button><button class="btn ghost sm" data-act="cl-hide-report">${t("common.close")}</button></div></div>`;
 }
 async function cleanupScan() {
   const c = S.cl;
@@ -377,10 +378,11 @@ async function cleanupFree() {
   if (!items.length) return toast(t("common.nothing_selected"));
   const total = items.reduce((a, i) => a + i.size, 0);
   const rb = items.some(i => i.mode === "recyclebin");
+  const gone = items.filter(i => i.back === "gone").reduce((a, i) => a + i.size, 0);
   const ok = await modal({
     title: t("cleanup.confirm_t", { size: size(total) }),
-    body: `<p>${t("cleanup.confirm_b")}</p><ul>${items.map(i => `<li><b>${L(i.name)}</b> — ${size(i.size)}</li>`).join("")}</ul>
-      <div class="note">${icon("infoc")}<div>${t("cleanup.confirm_note")}</div></div>
+    body: `<p>${t("cleanup.confirm_b")}</p><ul>${items.map(i => `<li><b>${L(i.name)}</b> — ${size(i.size)} ${backBadge(i.back)}</li>`).join("")}</ul>
+      <div class="note">${icon("infoc")}<div>${t("cleanup.confirm_note")}${gone ? ` <b>${t("pr.gone_n", { size: size(gone) })}.</b>` : ""}</div></div>
       ${rb ? `<div class="note warn">${icon("alert")}<div>${t("cleanup.confirm_rb")}</div></div>` : ""}`,
     ok: t("cleanup.free_btn", { size: size(total) }),
   });

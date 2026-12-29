@@ -7,6 +7,9 @@ Every rule explains itself in Spanish and English. Groups:
   space   - big things SpaceSweep only points at (WSL disks, AI models...).
   system  - Windows features you change in Windows itself (page file, ...).
   never   - folders people delete by hand and break Windows. Explained, never touched.
+
+What can be deleted also says what is lost (back) and why it is offered (why); the UI has the words:
+  back    - rebuild: it recreates itself, download: it comes from the internet again, gone: can't be recovered.
 """
 
 import glob
@@ -80,20 +83,20 @@ def _browser_caches():
 
 RULES = [
     # ------------------------------------------------------------ safe
-    dict(id="user_temp", group="safe", icon="temp",
+    dict(id="user_temp", back="gone", why="unused", group="safe", icon="temp",
          name=T("Archivos temporales de tu usuario", "Your temporary files"),
          what=T("Archivos que los programas dejan en %TEMP% mientras instalan o trabajan.",
                 "Files programs leave in %TEMP% while installing or working."),
          effect=T("Nada. Solo se borra lo que nadie ha tocado en 3 días. Si una carpeta tiene un archivo reciente, un repositorio git o algo abierto, se queda entera. Las sesiones de Claude van aparte.",
                   "Nothing. Only what hasn't been touched for 3 days. A folder with a recent file, a git repository or something open stays whole. Claude sessions are listed separately."),
          paths=[TEMP], units=lambda job, now=None: fsutil.stale_units(TEMP, 3, job, skip=AI_TEMP, now=now)),
-    dict(id="win_temp", group="safe", icon="temp", admin=True,
+    dict(id="win_temp", back="gone", why="unused", group="safe", icon="temp", admin=True,
          name=T("Temporales de Windows", "Windows temporary files"),
          what=T("La carpeta Temp del sistema (C:\\Windows\\Temp).", "The system Temp folder (C:\\Windows\\Temp)."),
          effect=T("Nada. Solo lo que nadie ha tocado en 3 días.", "Nothing. Only what hasn't been touched for 3 days."),
          paths=[os.path.join(WIN, "Temp")],
          units=lambda job, now=None: fsutil.stale_units(os.path.join(WIN, "Temp"), 3, job, now=now)),
-    dict(id="nvidia_shader", group="safe", icon="gpu",
+    dict(id="nvidia_shader", back="rebuild", why="copy", group="safe", icon="gpu",
          name=T("Caché de shaders de NVIDIA", "NVIDIA shader cache"),
          what=T("Shaders compilados por el driver para tus juegos (los archivos .nvph). Crece sin límite.",
                 "Shaders the driver compiled for your games (.nvph files). Grows without limit."),
@@ -101,7 +104,7 @@ RULES = [
                   "Games rebuild it; expect a little stutter the first time you open each game."),
          paths=[os.path.join(LOCAL, "NVIDIA", "DXCache"), os.path.join(LOCAL, "NVIDIA", "GLCache"),
                 os.path.join(E.get("USERPROFILE", HOME), "AppData", "LocalLow", "NVIDIA", "PerDriverVersion", "DXCache")]),
-    dict(id="amd_intel_shader", group="safe", icon="gpu",
+    dict(id="amd_intel_shader", back="rebuild", why="copy", group="safe", icon="gpu",
          name=T("Caché de shaders de AMD / Intel / DirectX", "AMD / Intel / DirectX shader cache"),
          what=T("Lo mismo que el de NVIDIA, para otras tarjetas y para DirectX.",
                 "Same idea as NVIDIA's, for other GPUs and for DirectX itself."),
@@ -109,7 +112,7 @@ RULES = [
          paths=[os.path.join(LOCAL, "AMD", "DxCache"), os.path.join(LOCAL, "AMD", "DxcCache"),
                 os.path.join(LOCAL, "AMD", "GLCache"), os.path.join(LOCAL, "AMD", "VkCache"),
                 os.path.join(LOCAL, "Intel", "ShaderCache"), os.path.join(LOCAL, "D3DSCache")]),
-    dict(id="driver_installers", group="safe", icon="driver",
+    dict(id="driver_installers", back="download", why="internet", group="safe", icon="driver",
          name=T("Instaladores de drivers ya usados", "Used driver installers"),
          what=T("Drivers que la app de NVIDIA/AMD descargó y descomprimió (C:\\NVIDIA, C:\\AMD, ota-artifacts).",
                 "Drivers the NVIDIA/AMD app downloaded and unpacked (C:\\NVIDIA, C:\\AMD, ota-artifacts)."),
@@ -118,21 +121,21 @@ RULES = [
          paths=[os.path.join(PDATA, "NVIDIA Corporation", "NVIDIA app", "UpdateFramework", "ota-artifacts"),
                 os.path.join(PDATA, "NVIDIA Corporation", "Downloader"),
                 os.path.join(SYS, "NVIDIA"), os.path.join(SYS, "AMD")]),
-    dict(id="update_cache", group="safe", icon="update", admin=True, services=["wuauserv", "bits"],
+    dict(id="update_cache", back="download", why="internet", group="safe", icon="update", admin=True, services=["wuauserv", "bits"],
          name=T("Descargas de Windows Update", "Windows Update downloads"),
          what=T("Paquetes de actualizaciones que Windows ya descargó (SoftwareDistribution\\Download).",
                 "Update packages Windows already downloaded (SoftwareDistribution\\Download)."),
          effect=T("Nada. Si alguna actualización estaba pendiente, Windows la vuelve a bajar.",
                   "Nothing. A pending update is simply downloaded again."),
          paths=[os.path.join(WIN, "SoftwareDistribution", "Download")]),
-    dict(id="delivery_opt", group="safe", icon="update", admin=True, services=["dosvc"],
+    dict(id="delivery_opt", back="download", why="internet", group="safe", icon="update", admin=True, services=["dosvc"],
          name=T("Caché de Optimización de entrega", "Delivery Optimization cache"),
          what=T("Copias de actualizaciones que Windows comparte con otras PCs.",
                 "Update copies Windows shares with other PCs."),
          effect=T("Nada.", "Nothing."),
          paths=[os.path.join(WIN, "ServiceProfiles", "NetworkService", "AppData", "Local", "Microsoft",
                              "Windows", "DeliveryOptimization", "Cache")]),
-    dict(id="crash_dumps", group="safe", icon="bug",
+    dict(id="crash_dumps", back="gone", why="report", group="safe", icon="bug",
          name=T("Volcados de errores y reportes", "Crash dumps and error reports"),
          what=T("Copias de memoria que se guardan cuando un programa o Windows se cae, y reportes de error.",
                 "Memory copies saved when a program or Windows crashes, plus error reports."),
@@ -141,28 +144,28 @@ RULES = [
          paths=[os.path.join(LOCAL, "CrashDumps"), os.path.join(PDATA, "Microsoft", "Windows", "WER", "ReportArchive"),
                 os.path.join(PDATA, "Microsoft", "Windows", "WER", "ReportQueue"), os.path.join(LOCAL, "Microsoft", "Windows", "WER"),
                 os.path.join(WIN, "Minidump"), os.path.join(WIN, "LiveKernelReports"), os.path.join(WIN, "MEMORY.DMP")]),
-    dict(id="thumbs", group="safe", icon="image",
+    dict(id="thumbs", back="rebuild", why="copy", group="safe", icon="image",
          name=T("Caché de miniaturas", "Thumbnail cache"),
          what=T("Las vistas previas de fotos y videos que muestra el Explorador.",
                 "The photo/video previews File Explorer shows."),
          effect=T("El Explorador las vuelve a crear al abrir cada carpeta (un poco más lento la primera vez).",
                   "Explorer recreates them when you open each folder (slightly slower the first time)."),
          paths=[os.path.join(LOCAL, "Microsoft", "Windows", "Explorer", "thumbcache_*.db")]),
-    dict(id="browser_cache", group="safe", icon="globe", close=["chrome.exe", "msedge.exe", "brave.exe", "opera.exe", "firefox.exe", "vivaldi.exe"],
+    dict(id="browser_cache", back="rebuild", why="copy", group="safe", icon="globe", close=["chrome.exe", "msedge.exe", "brave.exe", "opera.exe", "firefox.exe", "vivaldi.exe"],
          name=T("Caché de navegadores", "Browser caches"),
          what=T("Copias de páginas e imágenes de Chrome, Edge, Brave, Opera, Firefox y Vivaldi. No toca contraseñas, historial ni sesiones.",
                 "Saved copies of pages and images from Chrome, Edge, Brave, Opera, Firefox and Vivaldi. Passwords, history and logins are not touched."),
          effect=T("Las páginas cargan un poco más lento la primera vez. Cierra el navegador para liberar todo.",
                   "Pages load a bit slower the first time. Close the browser to free everything."),
          paths=_browser_caches()),
-    dict(id="app_cache", group="safe", icon="app", close=["code.exe", "discord.exe"],
+    dict(id="app_cache", back="rebuild", why="copy", group="safe", icon="app", close=["code.exe", "discord.exe"],
          name=T("Caché de VS Code y Discord", "VS Code and Discord caches"),
          what=T("Cachés internas y extensiones .vsix ya instaladas de VS Code; caché de Discord.",
                 "Internal caches and already-installed .vsix extension packages of VS Code; Discord's cache."),
          effect=T("Nada; se regeneran.", "Nothing; they are regenerated."),
          paths=[os.path.join(ROAM, "Code", d) for d in ("Cache", "CachedData", "CachedExtensionVSIXs", "Code Cache", "GPUCache", "logs")]
                + [os.path.join(ROAM, "discord", d) for d in ("Cache", "Code Cache", "GPUCache")]),
-    dict(id="chat_cache", group="safe", icon="app", close=["ms-teams.exe", "slack.exe", "zoom.exe"],
+    dict(id="chat_cache", back="rebuild", why="copy", group="safe", icon="app", close=["ms-teams.exe", "slack.exe", "zoom.exe"],
          name=T("Caché de Teams, Slack y Zoom", "Teams, Slack and Zoom caches"),
          what=T("Copias de imágenes, scripts y páginas que estas apps guardan para abrir más rápido. No incluye tus mensajes ni archivos.",
                 "Copies of images, scripts and pages these apps keep to open faster. Your messages and files are not included."),
@@ -172,7 +175,7 @@ RULES = [
                + [os.path.join(ROAM, "Microsoft", "Teams", d) for d in ("Cache", "Code Cache", "GPUCache", "Service Worker\\CacheStorage")]
                + [os.path.join(ROAM, "Slack", d) for d in ("Cache", "Code Cache", "GPUCache", "Service Worker\\CacheStorage")]
                + [os.path.join(ROAM, "Zoom", "data", "Cache"), os.path.join(ROAM, "Zoom", "logs")]),
-    dict(id="dev_cache", group="safe", icon="code",
+    dict(id="dev_cache", back="download", why="internet", group="safe", icon="code",
          name=T("Cachés de programación (pip, npm, yarn, uv, NuGet, Go)", "Developer caches (pip, npm, yarn, uv, NuGet, Go)"),
          what=T("Paquetes que estas herramientas guardan por si los vuelves a instalar.",
                 "Packages these tools keep in case you install them again."),
@@ -183,48 +186,48 @@ RULES = [
                 os.path.join(LOCAL, "NuGet", "plugins-cache"), os.path.join(LOCAL, "go-build"),
                 os.path.join(LOCAL, "SquirrelTemp")]),
     # ------------------------------------------------------------ review
-    dict(id="recycle_bin", group="review", icon="trash", mode="recyclebin",
+    dict(id="recycle_bin", back="gone", why="yours", group="review", icon="trash", mode="recyclebin",
          name=T("Papelera de reciclaje", "Recycle Bin"),
          what=T("Archivos que tú borraste. Siguen ocupando espacio hasta que vacías la papelera.",
                 "Files you deleted. They keep using space until the bin is emptied."),
          effect=T("Ya no podrás recuperarlos. Revisa la papelera antes si no estás seguro.",
                   "You can no longer restore them. Look inside first if unsure."),
          paths=[]),
-    dict(id="game_shaders", group="review", icon="game",
+    dict(id="game_shaders", back="rebuild", why="copy", group="review", icon="game",
          name=T("Shaders precompilados de juegos (Steam / Xbox)", "Pre-compiled game shaders (Steam / Xbox)"),
          what=T("Shaders que Steam o la app Xbox descargan para que los juegos abran sin tirones.",
                 "Shaders Steam or the Xbox app download so games start without stutter."),
          effect=T("Se vuelven a descargar o compilar; la próxima vez que abras el juego tarda más en cargar.",
                   "Downloaded or compiled again; the game takes longer to load next time."),
          paths=_steam_shadercache() + [os.path.join(SYS, "XboxGames", "Shaders")]),
-    dict(id="android_images", group="review", icon="phone",
+    dict(id="android_images", back="download", why="internet", group="review", icon="phone",
          name=T("Imágenes del emulador de Android", "Android emulator images"),
          what=T("Sistemas Android descargados por Android Studio para el emulador.",
                 "Android system images Android Studio downloaded for the emulator."),
          effect=T("Tus teléfonos virtuales pedirán descargar la imagen otra vez. Tus proyectos no se tocan.",
                   "Your virtual phones will ask to download the image again. Projects are untouched."),
          paths=[os.path.join(LOCAL, "Android", "Sdk", "system-images")]),
-    dict(id="unity_downloads", group="review", icon="download",
+    dict(id="unity_downloads", back="download", why="internet", group="review", icon="download",
          name=T("Instaladores descargados por Unity Hub", "Installers downloaded by Unity Hub"),
          what=T("Instaladores de versiones de Unity que Unity Hub dejó tras instalar.",
                 "Unity version installers Unity Hub left behind after installing."),
          effect=T("Nada si la instalación ya terminó.", "Nothing if the installation already finished."),
          paths=[os.path.join(LOCAL, "Packages", "UnityTechnologies.UnityHub_*", "LocalCache", "Roaming", "UnityHub", "downloads"),
                 os.path.join(ROAM, "UnityHub", "downloads")]),
-    dict(id="thunderbird_index", group="review", icon="app", close=["thunderbird.exe"],
+    dict(id="thunderbird_index", back="rebuild", why="copy", group="review", icon="app", close=["thunderbird.exe"],
          name=T("Índice de búsqueda de Thunderbird", "Thunderbird search index"),
          what=T("global-messages-db.sqlite: el índice que Thunderbird usa para buscar en tu correo. Suele crecer a varios GB.",
                 "global-messages-db.sqlite: the index Thunderbird uses to search your mail. Often grows to several GB."),
          effect=T("Tu correo no se toca. Thunderbird reconstruye el índice poco a poco; mientras tanto la búsqueda global da menos resultados. Cierra Thunderbird antes.",
                   "Your mail is untouched. Thunderbird rebuilds the index over time; global search returns fewer results meanwhile. Close Thunderbird first."),
          paths=[os.path.join(ROAM, "Thunderbird", "Profiles", "*", "global-messages-db.sqlite")]),
-    dict(id="spotify_cache", group="review", icon="music", close=["spotify.exe"],
+    dict(id="spotify_cache", back="download", why="internet", group="review", icon="music", close=["spotify.exe"],
          name=T("Caché de Spotify", "Spotify cache"),
          what=T("Canciones que Spotify guardó mientras las escuchabas (no tus descargas offline).",
                 "Songs Spotify cached while you listened (not your offline downloads)."),
          effect=T("Las canciones se vuelven a cargar de internet.", "Songs stream from the internet again."),
          paths=[os.path.join(LOCAL, "Spotify", "Data")]),
-    dict(id="ai_sessions", group="review", icon="brain",
+    dict(id="ai_sessions", back="gone", why="unused", group="review", icon="brain",
          name=T("Sesiones viejas de Claude", "Old Claude sessions"),
          what=T("Carpetas de trabajo que las sesiones de Claude dejan en %TEMP%\\claude. Pueden tener videos, imágenes o copias de proyectos.",
                 "Work folders Claude sessions leave in %TEMP%\\claude. They may hold videos, images or project copies."),
@@ -330,7 +333,7 @@ def _shadow_storage():
 
 
 def _measure(rule, drive_root, job):
-    item = {k: rule.get(k) for k in ("id", "group", "icon", "name", "what", "effect", "tool")}
+    item = {k: rule.get(k) for k in ("id", "group", "icon", "name", "what", "effect", "tool", "back", "why")}
     item.update(admin=rule.get("admin", False), mode=rule.get("mode", "contents"),
                 close=rule.get("close", []), size=0, files=0, paths=[], measured=True)
     mode = item["mode"]
@@ -353,7 +356,7 @@ def _measure(rule, drive_root, job):
             units = rule["units"](job)
             size, count = sum(u[1] for u in units), sum(u[2] for u in units)
         else:
-            size, count = fsutil.dir_size(p, rule.get("older", 0), job)
+            size, count = fsutil.dir_size(p, 0, job)
         item["paths"].append({"path": p, "size": size})
         item["size"] += size
         item["files"] += count
@@ -387,59 +390,103 @@ def scan(job, drive_root):
             "free": winapi.disk_free(drive_root), "items": results}
 
 
+def _recycled(drive_root):
+    from . import recyclebin
+    return [i for i in recyclebin.items() if _on_drive(i["data"], drive_root)]
+
+
+def preview(job, rule_id, drive_root):
+    """The files a rule would delete right now, biggest first. Uses the same selection as clean()."""
+    from .activity import Trail
+    rule = next((r for r in RULES if r["id"] == rule_id and r["group"] in ("safe", "review") and r.get("mode") != "info"), None)
+    if not rule:
+        raise ValueError(rule_id)
+    trail = Trail()
+    if rule.get("mode") == "recyclebin":
+        for i in _recycled(drive_root):
+            trail.add(i["original"], i["size"])
+    else:
+        for path in _resolve(rule):
+            if not _on_drive(path, drive_root):
+                continue
+            for root in [u[0] for u in rule["units"](job)] if rule.get("units") else [path]:
+                if os.path.isfile(root):
+                    trail.add(root, os.path.getsize(root))
+                elif not fsutil.is_link_path(root):
+                    for p, size, _, _ in fsutil.walk_files(root, job):
+                        trail.add(p, size)
+    return {"id": rule_id, "files": trail.deleted, "size": trail.freed, "items": trail.items()}
+
+
 def clean(job, rule_ids, drive_root):
+    from . import activity
     rules = {r["id"]: r for r in RULES}
     admin = winapi.is_admin()
     free_before = winapi.disk_free(drive_root)
-    report = []
-    for n, rid in enumerate(rule_ids, 1):
-        rule = rules.get(rid)
-        if not rule or rule["group"] not in ("safe", "review") or rule.get("mode") == "info":
-            continue  # never delete info/never rules, whatever the UI sends
-        job.check()
-        job.update(current=rule["name"]["es"], progress=(n - 1) / len(rule_ids))
-        entry = {"id": rid, "name": rule["name"], "freed": 0, "deleted": 0, "skipped": 0, "note": None}
-        report.append(entry)
-        if rule.get("admin") and not admin:
-            entry["note"] = T("Requiere administrador: se omitió.", "Needs administrator: skipped.")
-            continue
-        if rule.get("mode") == "recyclebin":
-            size, count = winapi.recycle_bin_info(drive_root)
-            if winapi.empty_recycle_bin(drive_root):
-                entry.update(freed=size, deleted=count)
-            continue
-        stopped = []
-        for svc in rule.get("services", []):
-            rc, _ = winapi.run_hidden(["net", "stop", svc, "/y"], timeout=90)
-            if rc == 0:
-                stopped.append(svc)
-        try:
-            for path in _resolve(rule):
-                if not _on_drive(path, drive_root):
-                    continue
-                if rule.get("units"):
-                    for unit, _, _ in rule["units"](job):
-                        for key, n_ in zip(("freed", "deleted", "skipped"), fsutil.delete_unit(unit, job)):
-                            entry[key] += n_
-                    continue
-                if os.path.isfile(path):
-                    try:
-                        size = os.path.getsize(path)
-                        if not rule.get("older") or os.path.getmtime(path) < time.time() - rule["older"] * fsutil.DAY:
-                            os.remove(path)
-                            entry["freed"] += size
-                            entry["deleted"] += 1
-                    except OSError:
-                        entry["skipped"] += 1
-                    continue
-                freed, deleted, skipped = fsutil.delete_contents(path, rule.get("older", 0), job)
-                entry["freed"] += freed
-                entry["deleted"] += deleted
-                entry["skipped"] += skipped
-        finally:
-            for svc in reversed(stopped):
-                winapi.run_hidden(["net", "start", svc], timeout=90)
-        if entry["skipped"]:
-            entry["note"] = T("Algunos archivos estaban en uso y se dejaron.", "Some files were in use and were left alone.")
+    report, trails = [], {}
+    status = "cancelled"
+    try:
+        for n, rid in enumerate(rule_ids, 1):
+            rule = rules.get(rid)
+            if not rule or rule["group"] not in ("safe", "review") or rule.get("mode") == "info":
+                continue  # never delete info/never rules, whatever the UI sends
+            job.check()
+            job.update(current=rule["name"]["es"], progress=(n - 1) / len(rule_ids))
+            entry = {"id": rid, "name": rule["name"], "freed": 0, "deleted": 0, "skipped": 0, "note": None}
+            report.append(entry)
+            if rule.get("admin") and not admin:
+                entry["note"] = T("Requiere administrador: se omitió.", "Needs administrator: skipped.")
+                continue
+            trail = trails[rid] = activity.Trail()
+            if rule.get("mode") == "recyclebin":
+                size, count = winapi.recycle_bin_info(drive_root)
+                inside = _recycled(drive_root)
+                if winapi.empty_recycle_bin(drive_root):
+                    for i in inside:
+                        trail.add(i["original"], i["size"])
+                    trail.freed, trail.deleted = size, count  # Windows' own numbers
+                    entry.update(freed=size, deleted=count)
+                continue
+            try:
+                _clean_rule(rule, entry, trail, drive_root, job)
+            finally:  # a cancelled job still counts what it had already deleted
+                entry.update(freed=trail.freed, deleted=trail.deleted)
+            if entry["skipped"]:
+                entry["note"] = T("Algunos archivos estaban en uso y se dejaron.", "Some files were in use and were left alone.")
+        status = "done"
+    finally:
+        parts = [{k: e[k] for k in ("id", "name", "freed", "deleted", "skipped")} for e in report if e["deleted"]]
+        if parts:
+            freed = sum(p["freed"] for p in parts)
+            share = max(20, activity.SHOWN // len(parts))
+            activity.add("clean", drive_root, size=freed, freed=freed, files=sum(p["deleted"] for p in parts), parts=parts, status=status,
+                         items=[i for p in parts for i in trails[p["id"]].items()[:share]], auto=activity.is_auto(job))
     job.update(progress=1)
     return {"drive": drive_root, "free_before": free_before, "free_after": winapi.disk_free(drive_root), "items": report}
+
+
+def _clean_rule(rule, entry, trail, drive_root, job):
+    stopped = []
+    for svc in rule.get("services", []):
+        rc, _ = winapi.run_hidden(["net", "stop", svc, "/y"], timeout=90)
+        if rc == 0:
+            stopped.append(svc)
+    try:
+        for path in _resolve(rule):
+            if not _on_drive(path, drive_root):
+                continue
+            if rule.get("units"):
+                for unit, _, _ in rule["units"](job):
+                    entry["skipped"] += fsutil.delete_unit(unit, job, trail.add)[2]
+            elif os.path.isfile(path):
+                try:
+                    size = os.path.getsize(path)
+                    os.remove(path)
+                    trail.add(path, size)
+                except OSError:
+                    entry["skipped"] += 1
+            else:
+                entry["skipped"] += fsutil.delete_contents(path, 0, job, on_delete=trail.add)[2]
+    finally:
+        for svc in reversed(stopped):
+            winapi.run_hidden(["net", "start", svc], timeout=90)

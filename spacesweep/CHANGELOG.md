@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.10.0 — 2026-12-29
+
+- **Activity** (new page): everything SpaceSweep deleted, moved or changed, with date, size and files, including what the weekly cleanup and the Downloads rules did on their own. The log starts with this version and stays on your PC.
+  - **Undo** from the same page: files come back from the Recycle Bin to their folder, moved folders return, sorted files go back, and compressed folders, startup apps and turned-off disks go back to how they were. It never overwrites a file that is there now.
+  - What can't be recovered says so. If Windows deleted something for good because it didn't fit in the Recycle Bin, that shows too.
+- **The same card for every Cleanup item**: what it is, what happens if you remove it, whether it can be undone and why it's suggested. **Show files** lists what would be deleted before you decide.
+- The confirmation now marks each item as *recreates itself*, *downloads again* or *can't be recovered*.
+- **Tested against a make-believe PC**: a test builds a user folder with documents, photos, mail, passwords, chats, saved games and projects, runs every cleanup rule and fails if a single personal file changes. The build stops if it fails.
+- Fix: the guard that refuses to delete inside Windows let through any path with `\temp` in it. Now only the contents of `Windows\Temp` and `SoftwareDistribution` pass.
+- Fix: cancelling *Sort* halfway lost the undo for the files already moved.
+
 ## 1.9.0 — 2026-12-29
 
 - **Find big folders** (Move to another drive page): looks through your own folders for what can leave C: and says what each one is and which disk suits it. It never looks inside Windows, Program Files, ProgramData or AppData, and moves nothing by itself.

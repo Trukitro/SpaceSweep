@@ -8,9 +8,10 @@ import locale
 import re
 import os
 import sys
+import time
 
-from . import APP_NAME, __version__, analyzer, cleanup, devprojects, duplicates, fsutil, history, organizer, scanner, winapi
-from .jobs import JobManager
+from . import APP_NAME, __version__, activity, analyzer, cleanup, devprojects, duplicates, fsutil, history, organizer, scanner, winapi
+from .jobs import Cancelled, JobManager
 
 
 class Api:
@@ -97,12 +98,43 @@ class Api:
             raise ValueError(f"La carpeta no existe / folder not found: {path}")
         return os.path.abspath(path)
 
+    def _start_logged(self, job_kind, fn, *args, entry):
+        """Start a job and record what it did. entry(result) -> activity.add arguments, or None to record nothing.
+        entry(None) is asked when the job was cancelled or failed after it may have changed something."""
+        def run(job, *a):
+            try:
+                res = fn(job, *a)
+            except Exception as exc:
+                e = entry(None)
+                if e:
+                    activity.add(**e, status="cancelled" if isinstance(exc, Cancelled) else "error", note=str(exc)[:300] or None)
+                raise
+            e = entry(res)
+            if e:
+                activity.add(**e)
+            return res
+        return self._jobs.start(job_kind, run, *args)
+
+    # ------------------------------------------------------------ activity log (v1.10)
+    def activity_list(self):
+        return activity.recent()
+
+    def activity_detail(self, entry_id):
+        return activity.detail(str(entry_id))
+
+    def activity_undo(self, entry_id):
+        return self._jobs.start("activity-undo", activity.undo, str(entry_id))
+
     # ------------------------------------------------------------ features
     def cleanup_scan(self, drive_root):
         return self._jobs.start("cleanup-scan", cleanup.scan, drive_root)
 
     def cleanup_run(self, rule_ids, drive_root):
         return self._jobs.start("cleanup-run", cleanup.clean, list(rule_ids), drive_root)
+
+    def cleanup_preview(self, rule_id, drive_root):
+        """The exact files a cleanup row would delete. Read-only."""
+        return self._jobs.start("cleanup-preview", cleanup.preview, str(rule_id), drive_root)
 
     def disk_scan(self, root):
         return self._jobs.start("disk-scan", scanner.scan, self._folder(root))
@@ -141,7 +173,12 @@ class Api:
 
     def move_run(self, src, dest_root, link=True, ack=False):
         from . import mover
-        return self._jobs.start("move", mover.move, src, dest_root, bool(link), bool(ack))
+        return self._start_logged("move", mover.move, src, dest_root, bool(link), bool(ack), entry=self._moved)
+
+    @staticmethod
+    def _moved(r):
+        return r and dict(kind="move" if r["link"] else "archive", subject=r["src"], size=r["size"], files=r["files"], target=r["target"],
+                          undo={"type": "move", "src": r["src"]})
 
     def move_drives(self):
         """Every drive with dock/USB, SSD/HDD and stability over the last 7 days."""
@@ -163,7 +200,8 @@ class Api:
 
     def move_restore(self, src):
         from . import mover
-        return self._jobs.start("move-restore", mover.restore, src)
+        return self._start_logged("move-restore", mover.restore, src,
+                                  entry=lambda r: r and dict(kind="move_back", subject=r["src"], size=r["size"]))
 
     def candidates_find(self, drive_root="C:\\"):
         """Look for big folders that can leave the drive. Read-only."""
@@ -176,12 +214,13 @@ class Api:
 
     def versions_archive(self, parent, names, dest_root):
         from . import mover
-        return self._jobs.start("versions", mover.archive_versions, self._folder(parent), list(names), dest_root)
+        return self._start_logged("versions", mover.archive_versions, self._folder(parent), list(names), dest_root, entry=self._moved)
 
     def move_free(self, src):
         """Delete the original kept after a move (checks the copy first)."""
         from . import mover
-        return self._jobs.start("move-free", mover.free_original, src)
+        return self._start_logged("move-free", mover.free_original, src,
+                                  entry=lambda r: r and dict(kind="move_free", subject=r["src"], size=r["freed"], freed=r["freed"]))
 
     def move_list(self):
         from . import mover
@@ -214,11 +253,15 @@ class Api:
 
     def compress_run(self, path, algo="LZX"):
         from . import compress
-        return self._jobs.start("compress", compress.compress, self._folder(path), algo)
+        return self._start_logged(
+            "compress", compress.compress, self._folder(path), algo,
+            entry=lambda r: dict(kind="compress", subject=path, size=(r or {}).get("before", 0), freed=(r or {}).get("saved", 0),
+                                 undo={"type": "compress", "path": path}))
 
     def compress_undo(self, path):
         from . import compress
-        return self._jobs.start("decompress", compress.decompress, self._folder(path))
+        return self._start_logged("decompress", compress.decompress, self._folder(path),
+                                  entry=lambda r: dict(kind="decompress", subject=path, size=(r or {}).get("after", 0)))
 
     def plan_build(self, drive_root, target_gb):
         from . import planner
@@ -288,8 +331,8 @@ class Api:
 
     def fastcopy_run(self, sources, dest, workers=4, pack_small=False):
         from . import fastcopy
-        return self._jobs.start("fastcopy", fastcopy.run, list(sources), dest,
-                                max(1, min(8, int(workers))), bool(pack_small))
+        return self._start_logged("fastcopy", fastcopy.run, list(sources), dest, max(1, min(8, int(workers))), bool(pack_small),
+                                  entry=lambda r: dict(kind="copy", subject=dest))
 
     def fastcopy_history(self):
         from . import fastcopy
@@ -302,7 +345,8 @@ class Api:
 
     def repair_run(self, letter):
         from . import diskrepair
-        return self._jobs.start("repair-run", diskrepair.repair, str(letter)[:1])
+        return self._start_logged("repair-run", diskrepair.repair, str(letter)[:1],
+                                  entry=lambda r: r and dict(kind="repair", subject=str(letter)[:1].upper() + ":"))
 
     def dock_history(self):
         from . import dockdiag
@@ -336,7 +380,9 @@ class Api:
 
     def usb_disable_suspend(self):
         from . import usbdisks
-        return usbdisks.disable_selective_suspend()
+        res = usbdisks.disable_selective_suspend()
+        activity.add("usb_suspend")
+        return res
 
     def disk_lookup(self, letter):
         from . import diskguard
@@ -344,11 +390,20 @@ class Api:
 
     def disk_disable(self, instance, info=None):
         from . import diskguard
-        return self._jobs.start("disk-off", lambda job: diskguard.disable(instance, info, job=job))
+        return self._start_logged(
+            "disk-off", lambda job: diskguard.disable(instance, info, job=job),
+            entry=lambda r: r and r["ok"] and dict(kind="disk_off", subject=self._disk_name(info, instance),
+                                                   undo={"type": "disk_on", "instance": instance}))
+
+    @staticmethod
+    def _disk_name(info, instance):
+        info = info or {}
+        return " ".join(str(x) for x in (info.get("letter"), info.get("label") or info.get("name")) if x) or instance
 
     def disk_enable(self, instance):
         from . import diskguard
-        return self._jobs.start("disk-on", lambda job: diskguard.enable(instance, job=job))
+        return self._start_logged("disk-on", lambda job: diskguard.enable(instance, job=job),
+                                  entry=lambda r: r and r["ok"] and dict(kind="disk_on", subject=instance))
 
     def disks_disabled(self):
         from . import diskguard
@@ -415,7 +470,9 @@ class Api:
 
     def shellmenu_set(self, on, lang="es"):
         from . import shellmenu
-        return shellmenu.install(lang) if on else shellmenu.uninstall()
+        res = shellmenu.install(lang) if on else shellmenu.uninstall()
+        activity.add("shellmenu_on" if on else "shellmenu_off")
+        return res
 
     def restore_points(self):
         from . import winmaint
@@ -423,7 +480,8 @@ class Api:
 
     def restore_delete_oldest(self, drive="C:"):
         from . import winmaint
-        return self._jobs.start("restore-delete", lambda job: winmaint.delete_oldest_restore_point(drive))
+        return self._start_logged("restore-delete", lambda job: winmaint.delete_oldest_restore_point(drive),
+                                  entry=lambda r: r and dict(kind="restore_point", subject=drive, size=r["freed"], freed=r["freed"]))
 
     # ------------------------------------------------------------ recycle bin / recordings (v0.8)
     def recycle_summary(self):
@@ -446,13 +504,21 @@ class Api:
         from . import startup
         return self._jobs.start("startup", startup.scan)
 
-    def startup_set(self, kind, ref, enabled, delayed=False):
+    def startup_set(self, kind, ref, enabled, delayed=False, name=None):
         from . import startup
-        return startup.set_enabled(str(kind), dict(ref or {}), bool(enabled), bool(delayed))
+        ref = dict(ref or {})
+        res = startup.set_enabled(str(kind), ref, bool(enabled), bool(delayed))
+        if res and res.get("ok"):
+            activity.add("startup_on" if enabled else "startup_off", str(name or ref.get("name") or ref.get("task") or ref.get("service") or ""),
+                         undo={"type": "startup", "entry": str(kind), "ref": ref, "enabled": not enabled, "delayed": bool(delayed)})
+        return res
 
     def startup_close(self, exe):
         from . import startup
-        return startup.close_now(str(exe or ""))
+        res = startup.close_now(str(exe or ""))
+        if res["ok"]:
+            activity.add("app_close", str(exe))
+        return res
 
     # ------------------------------------------------------------ component store (v0.5)
     def dism_analyze(self):
@@ -461,7 +527,8 @@ class Api:
 
     def dism_cleanup(self):
         from . import winmaint
-        return self._jobs.start("dism-clean", winmaint.cleanup)
+        return self._start_logged("dism-clean", winmaint.cleanup,
+                                  entry=lambda r: dict(kind="dism", size=(r or {}).get("freed", 0), freed=(r or {}).get("freed", 0)))
 
     # ------------------------------------------------------------ history (v0.2)
     def history_roots(self):
@@ -519,7 +586,9 @@ class Api:
 
     def inv_uninstall(self, program_id, command):
         from . import inventory
-        return inventory.uninstall_program(program_id, command)
+        res = inventory.uninstall_program(program_id, command)
+        activity.add("uninstall", str(program_id).split(":", 1)[-1])
+        return res
 
     def inv_games(self):
         from . import inventory
@@ -527,7 +596,9 @@ class Api:
 
     def inv_game_uninstall(self, platform, game_id):
         from . import inventory
-        return inventory.game_uninstall(platform, str(game_id))
+        res = inventory.game_uninstall(platform, str(game_id))
+        activity.add("uninstall", f"{platform} {game_id}")
+        return res
 
     def inv_devtools(self):
         from . import inventory
@@ -540,23 +611,30 @@ class Api:
 
     def inv_docker_prune(self, all_images=False):
         from . import inventory
-        return self._jobs.start("docker-prune", lambda job: inventory.docker_prune(bool(all_images)))
+        return self._start_logged("docker-prune", lambda job: inventory.docker_prune(bool(all_images)),
+                                  entry=lambda r: r and any(s["result"][0] == 0 for s in r) and dict(kind="docker", all_images=bool(all_images)))
 
     def inv_wsl_sparse(self, name):
         from . import inventory
         names = {d["name"] for d in inventory.wsl_distros() if not d.get("docker")}
         if name not in names:
             raise ValueError("unknown distro")
-        return self._jobs.start("wsl-sparse", lambda job: inventory.wsl_set_sparse(name))
+        return self._start_logged("wsl-sparse", lambda job: inventory.wsl_set_sparse(name),
+                                  entry=lambda r: r and r[-1]["result"][0] == 0 and dict(kind="wsl_sparse", subject=name))
 
     def inv_ollama_rm(self, name):
         from . import inventory
-        return inventory.ollama_rm(name)
+        res = inventory.ollama_rm(name)
+        if res[0] == 0:
+            activity.add("ai_model", name)
+        return res
 
     def delete(self, paths, permanent=False):
         def run(job, paths, permanent):
             job.update(message="deleting", progress=-1)
+            started = time.time()
             results = fsutil.delete_paths(paths, permanent)
+            activity.log_deleted(results, permanent, started)
             return {"results": results,
                     "ok": sum(1 for r in results if r["ok"]),
                     "freed": sum(r["size"] for r in results if r["ok"]),

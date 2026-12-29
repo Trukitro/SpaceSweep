@@ -275,21 +275,28 @@ def apply_plan(job, plan_id, exclude=()):
     done, failed = [], []
     log_path = os.path.join(_undo_dir(), f"{time.strftime('%Y%m%d-%H%M%S')}-{plan['kind']}.json")
     log = {"kind": plan["kind"], "root": plan["root"], "time": time.time(), "moves": done}
-    for i, m in enumerate(moves, 1):
-        if i % 25 == 0:
-            job.check()
-            job.update(current=m["name"], progress=i / len(moves))
-        try:
-            os.makedirs(m["dest_dir"], exist_ok=True)
-            target = fsutil.unique_target(os.path.join(m["dest_dir"], m["name"]))
-            os.rename(m["src"], target)  # same folder tree, same drive: instant
-            done.append({"from": m["src"], "to": target})
-        except OSError as exc:
-            failed.append({"path": m["src"], "error": str(exc)})
-        if i % 200 == 0:
+    status = "cancelled"
+    try:
+        for i, m in enumerate(moves, 1):
+            if i % 25 == 0:
+                job.check()
+                job.update(current=m["name"], progress=i / len(moves))
+            try:
+                os.makedirs(m["dest_dir"], exist_ok=True)
+                target = fsutil.unique_target(os.path.join(m["dest_dir"], m["name"]))
+                os.rename(m["src"], target)  # same folder tree, same drive: instant
+                done.append({"from": m["src"], "to": target})
+            except OSError as exc:
+                failed.append({"path": m["src"], "error": str(exc)})
+            if i % 200 == 0:
+                fsutil.save_json(os.path.relpath(log_path, fsutil.app_data_dir()), log)
+        status = "done"
+    finally:  # cancelled halfway: what was already moved can still be undone
+        if done:
+            from . import activity
             fsutil.save_json(os.path.relpath(log_path, fsutil.app_data_dir()), log)
-    if done:
-        fsutil.save_json(os.path.relpath(log_path, fsutil.app_data_dir()), log)
+            activity.add("organize", plan["root"], files=len(done), items=[[d["to"], 0] for d in done[:activity.SHOWN]], status=status,
+                         undo={"type": "organize", "name": os.path.basename(log_path)}, auto=activity.is_auto(job))
     _PLANS.pop(plan_id, None)
     return {"moved": len(done), "failed": failed[:200], "undo": os.path.basename(log_path) if done else None}
 
