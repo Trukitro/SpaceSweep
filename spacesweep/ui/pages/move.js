@@ -28,6 +28,12 @@ Object.assign(I18N.es, { mv: {
   lv_ok: "Seguro", lv_caution: "Con cuidado", lv_danger: "Riesgo: la app puede dejar de funcionar", lv_block: "No se permite",
   inspecting: "Revisando qué hay en la carpeta y el disco…", ack: "Entiendo que si el disco no está conectado, la app no funcionará hasta que lo conecte.",
   verified: "Comprobado: {n} archivos idénticos leídos a través del enlace.", smoke_ok: "{c} sigue funcionando.",
+  find: "Buscar carpetas grandes", find_d: "Busca en tus carpetas qué puede salir de {d} y a qué disco conviene mandarlo. No mira Windows ni programas instalados, y no mueve nada.",
+  find_btn: "Buscar", find_again: "Buscar otra vez", finding: "Buscando carpetas grandes…", found: "{n} carpetas, {size} que pueden salir de {d}. Buscado: {date}.", found_none: "No encontré carpetas de 500 MB o más que puedan salir de {d}.",
+  c_archive: "Sin tocar hace {n} días", c_ai: "Modelos de IA", c_versions: "{n} versiones viejas; se quedan {keep}", c_project: "Proyecto parado hace {n} días",
+  c_to: "Conviene {d}", c_nodisk: "Ningún disco sano con espacio", c_used: "Lo abre: {who}", c_refs: "Windows no respondió al buscar tareas y accesos directos: revisa que nada use estas carpetas.",
+  mode_link: "Dejar un enlace: los programas la siguen encontrando en la misma ruta", mode_arch: "Solo archivar: deja de estar en {d}",
+  ver_t: "¿Archivar {n} versiones viejas de {name}?", ver_b: "Pasan a {dest} dentro de una sola carpeta ({size}). Se quedan aquí: {keep}. Los originales se guardan en {d} hasta que pulses «Liberar original», y «Traer de vuelta» devuelve cada versión a su sitio.", ver_btn: "Archivar", ver_lost: "Windows no pudo guardar datos en {d} {n} veces en 30 días. La copia se comprueba entera, pero no dejes ahí tu única copia de algo irremplazable.", group: "{n} versiones de {p}",
   target_gone: "{d} no está conectado: {app} no encontrará sus archivos hasta que lo conectes.", safer_btn: "Mover solo {name}" },
 });
 Object.assign(I18N.en, { mv: {
@@ -57,10 +63,16 @@ Object.assign(I18N.en, { mv: {
   lv_ok: "Safe", lv_caution: "Careful", lv_danger: "Risk: the app may stop working", lv_block: "Not allowed",
   inspecting: "Checking what's in the folder and on the disk…", ack: "I understand that if the disk isn't connected, the app won't work until I connect it.",
   verified: "Checked: {n} identical files read through the link.", smoke_ok: "{c} still works.",
+  find: "Find big folders", find_d: "Looks through your folders for what can leave {d} and which disk suits it. It skips Windows and installed programs, and moves nothing.",
+  find_btn: "Search", find_again: "Search again", finding: "Looking for big folders…", found: "{n} folders, {size} that can leave {d}. Searched: {date}.", found_none: "No folders of 500 MB or more that can leave {d}.",
+  c_archive: "Untouched for {n} days", c_ai: "AI models", c_versions: "{n} old versions; {keep} stay", c_project: "Project idle for {n} days",
+  c_to: "Best on {d}", c_nodisk: "No healthy disk with room", c_used: "Opened by: {who}", c_refs: "Windows didn't answer when looking for tasks and shortcuts: check that nothing uses these folders.",
+  mode_link: "Leave a link: programs still find it at the same path", mode_arch: "Just archive: it leaves {d}",
+  ver_t: "Archive {n} old versions of {name}?", ver_b: "They go to {dest} inside a single folder ({size}). These stay here: {keep}. The originals are kept on {d} until you press \"Free original\", and \"Bring back\" returns each version to its place.", ver_btn: "Archive", ver_lost: "Windows failed to save data on {d} {n} times in 30 days. The copy is fully checked, but don't keep your only copy of something irreplaceable there.", group: "{n} versions of {p}",
   target_gone: "{d} isn't connected: {app} won't find its files until you plug it in.", safer_btn: "Move only {name}" },
 });
 
-S.mv = { moves: null, sugg: null, dism: null };
+S.mv = { moves: null, sugg: null, dism: null, cand: null };
 
 function renderMove() {
   $("#page-move").innerHTML = head(t("mv.title"), t("mv.sub")) + `<div class="note">${icon("infoc")}<div>${t("mv.how")}</div></div>
@@ -75,13 +87,15 @@ function renderMoveBody() {
   html += !m.moves ? empty(I18N[S.lang].common.working, "clock") : !m.moves.length ? `<p class="muted">${t("mv.none_moved")}</p>`
     : `<div class="tbl-wrap"><table><tbody>${m.moves.map((x, i) => `<tr><td><b style="overflow-wrap:anywhere">${esc(pp(x.src))}</b>
         ${x.app ? `<span class="small muted">${esc(x.app)}</span>` : ""}
+        ${x.parent ? `<div class="small muted">${t("mv.group", { n: x.count, p: pp(x.parent) })}</div>` : ""}
         <div class="small muted">${(x.link ? x.linked : true) && x.target_ok ? `${t(x.link ? "mv.now_at" : "mv.archived")} <span class="mono">${esc(x.target)}</span>${x.usb ? ` <span class="badge b-warn">${t("mv.d_usb")}</span>` : ""}`
           : x.link && x.linked ? `<span class="badge b-danger wrap">${t("mv.target_gone", { d: x.target.slice(0, 2), app: x.app || base(x.src) })}</span>` : `<span class="badge b-danger">${t("mv.broken")}</span>`}</div>
         ${x.old_ok ? `<div class="small muted">${t(x.old_ready ? "mv.kept_ready" : "mv.kept", { d: x.src.slice(0, 2), size: size(x.size), date: date(x.keep_until) })}</div>
           <button class="btn sm ${x.old_ready ? "primary" : ""}" style="margin-top:6px" data-act="mv-free" data-i="${i}">${icon("trash")}${t("mv.free_o")}</button>` : ""}</td>
         <td class="num">${size(x.size)}</td><td class="small">${date(x.time)}</td>
         <td class="act">${openBtn(x.target)}<button class="btn sm" data-act="mv-restore" data-i="${i}">${icon("undo")}${t("mv.restore")}</button></td></tr>`).join("")}</tbody></table></div>`;
-  html += `</div><div class="card"><h2>${icon("brain")}${t("mv.suggest")}</h2><p class="lead">${t("mv.suggest_d")}</p>`;
+  html += "</div>" + candCard(m.cand);
+  html += `<div class="card"><h2>${icon("brain")}${t("mv.suggest")}</h2><p class="lead">${t("mv.suggest_d")}</p>`;
   html += !m.sugg ? empty(I18N[S.lang].common.working, "clock") : !m.sugg.length ? `<p class="muted">${t("mv.none_suggest")}</p>`
     : `<div class="tbl-wrap"><table><tbody>${m.sugg.map((x, i) => `<tr><td><b>${esc(pp(x.path))}</b>${x.app ? ` <span class="small muted">${esc(x.app)}</span>` : ""}
         ${x.instead_of ? `<div class="small muted">${t("mv.instead", { p: pp(x.instead_of) })}</div>` : ""}
@@ -91,8 +105,28 @@ function renderMoveBody() {
   $("#mvBody").innerHTML = html + `</div>`;
 }
 
+function candCard(c) {
+  const d = (c ? c.drive : "C:\\").slice(0, 2);
+  let html = `<div class="card"><div class="row"><h2 class="grow">${icon("folder")}${t("mv.find")}</h2>
+    <button class="btn ${c ? "" : "primary"}" data-act="cd-find">${t(c ? "mv.find_again" : "mv.find_btn")}</button></div>
+    <p class="lead">${c && c.items.length ? t("mv.found", { n: c.items.length, size: size(c.total), d, date: date(c.time) }) : t(c ? "mv.found_none" : "mv.find_d", { d })}</p>`;
+  if (c && c.refs_ok === false) html += `<div class="note warn">${icon("alert")}<div>${t("mv.c_refs")}</div></div>`;
+  if (c && c.items.length) html += `<div class="tbl-wrap"><table><tbody>${c.items.map((x, i) => `<tr><td><b style="overflow-wrap:anywhere">${esc(pp(x.path))}</b>
+      <div class="small muted">${t("mv.c_" + x.kind, { n: x.kind === "versions" ? x.names.length : x.days, keep: (x.keep || []).join(", ") })}</div>
+      ${(x.used_by || []).length ? `<div class="small" style="color:var(--warn)">${t("mv.c_used", { who: x.used_by.slice(0, 4).join(", ") + (x.used_by.length > 4 ? "…" : "") })}</div>` : ""}
+      <span class="badge ${x.dest ? "b-safe" : "b-warn"}" style="margin-top:4px">${x.dest ? t("mv.c_to", { d: x.dest + ":" }) : t("mv.c_nodisk")}</span></td>
+      <td class="num">${size(x.size)}</td>
+      <td class="act">${openBtn(x.path)}<button class="btn sm primary" data-act="cd-move" data-i="${i}" ${x.dest ? "" : "disabled"}>${t(x.kind === "versions" ? "mv.ver_btn" : "mv.move")}</button></td></tr>`).join("")}</tbody></table></div>`;
+  return html + "</div>";
+}
+
+async function candReload() {
+  try { S.mv.cand = await api("candidates_last"); } catch (e) { S.mv.cand = null; }
+}
+
 async function moveLoad(refresh = true) {
   try {
+    await candReload();
     S.mv.moves = await api("move_list");
     renderMoveBody();
     if (S.mv.loading || (!refresh && S.mv.sugg)) return;
@@ -130,7 +164,7 @@ async function mvShowSafety(src, root) {
   if (yes) yes.disabled = true;
   let v;
   try {
-    const start = await api("move_safety", src, root);
+    const start = await api("move_safety", src, root, S.mv.link);
     for (;;) {
       const j = await api("job", start);
       if (j.status === "done") { v = j.result; break; }
@@ -139,6 +173,12 @@ async function mvShowSafety(src, root) {
     }
   } catch (e) { if (token === S.mv.riskToken) box.innerHTML = `<p class="small">${esc(e.message || e)}</p>`; return; }
   if (token !== S.mv.riskToken || !$("#mvRisk")) return;
+  const better = !S.mv.touched && S.mv.link && v.best && v.best !== v.drive.letter && $(`.modal input[name="mvDrive"][value^="${v.best}:"]`);
+  if (better) {  // the first look only guessed by disk type: now we know what the folder holds
+    S.mv.touched = better.checked = true;
+    S.mv.dest = better.value;
+    return mvShowSafety(src, better.value);
+  }
   S.mv.level = v.level;
   const lis = v.reasons.map(r => `<li>${L(r)}</li>`).join("");
   const safer = (v.info.safer || []).map(p => `<button class="btn sm" data-act="mv-safer" data-path="${esc(p)}">${t("mv.safer_btn", { name: base(p) })}</button>`).join("");
@@ -152,16 +192,17 @@ async function mvShowSafety(src, root) {
   S.mv.ack = false;
 }
 
-async function moveFolder(src) {
+async function moveFolder(src, opt = {}) {
   let info;
   try { info = await mvDriveInfo(); } catch (e) { return fail(e); }
   const letter = src[0].toUpperCase();
   const drives = Object.values((info && info.drives) || {}).filter(d => d.letter !== letter && d.letter !== info.system &&
     (d.fs || "").toUpperCase() === "NTFS").sort((a, b) => mvRank(a) - mvRank(b) || b.free - a.free);
   if (!drives.length) return toast(t("mv.no_drive"), true);
-  const best = drives.find(d => !d.dirty && !d.repair_requests) || drives[0];
+  const best = drives.find(d => d.letter === opt.dest) || drives.find(d => !d.dirty && !d.repair_requests) || drives[0];
   S.mv.dest = best.letter + ":\\";  // updated by the radio buttons (the dialog is gone once it resolves)
   S.mv.src = src; S.mv.switchTo = null; S.mv.level = null;
+  S.mv.link = opt.link !== false; S.mv.touched = !!opt.dest;
   const label = d => (S.drives.find(x => x.letter === d.letter) || {}).label || "";
   const pending = modal({
     title: t("mv.pick_drive", { name: base(src) }),
@@ -170,6 +211,7 @@ async function moveFolder(src) {
         <b>${esc(d.letter)}:</b> ${esc(label(d))} <span class="badge ${d.usb ? "b-warn" : "b-muted"}">${t("mv.d_" + mvDriveKind(d))}</span>
         <span class="muted small">${t("mv.free", { size: size(d.free) })}</span>
         ${d.dirty || d.repair_requests ? `<span class="badge b-danger">${t("mv.d_repair")}</span>` : d.remounts >= 2 ? `<span class="small" style="color:var(--warn)">${t("mv.d_flaky", { n: d.remounts })}</span>` : ""}</label>`).join("")}</div>
+      <div style="display:grid;gap:6px;margin-top:12px">${["link", "arch"].map(k => `<label class="row small"><input type="radio" name="mvMode" value="${k}" ${(k === "link") === S.mv.link ? "checked" : ""}> ${t("mv.mode_" + k, { d: letter + ":" })}</label>`).join("")}</div>
       <div id="mvRisk"></div>`,
     ok: t("mv.move"),
   });
@@ -180,11 +222,11 @@ async function moveFolder(src) {
   const dest = S.mv.dest + "SpaceSweep";
   try {
     if (S.page !== "move") go("move");
-    const res = await runJob(api("move_run", src, dest, true, !!S.mv.ack), $("#mvJob"), t("mv.moving"));
+    const res = await runJob(api("move_run", src, dest, S.mv.link, !!S.mv.ack), $("#mvJob"), t("mv.moving"));
     if (!res) return;
     toast(t("mv.done", { name: base(src), target: res.target, size: size(res.size) }));
     const ok = (res.smoke || []).filter(r => r.ok).map(r => r.cmd);
-    toast(t("mv.verified", { n: res.checked }) + (ok.length ? " " + t("mv.smoke_ok", { c: ok.join(", ") }) : ""));
+    if (S.mv.link) toast(t("mv.verified", { n: res.checked }) + (ok.length ? " " + t("mv.smoke_ok", { c: ok.join(", ") }) : ""));
     S.mv.drv = null;
     loadDrives();
     moveLoad();
@@ -206,7 +248,8 @@ function renderDismCard() {
 }
 
 CHANGE_HOOKS.push(el => {
-  if (el.name === "mvDrive") { S.mv.dest = el.value; mvShowSafety(S.mv.src, el.value); }
+  if (el.name === "mvMode") { S.mv.link = el.value === "link"; mvShowSafety(S.mv.src, S.mv.dest); }
+  if (el.name === "mvDrive") { S.mv.touched = true; S.mv.dest = el.value; mvShowSafety(S.mv.src, el.value); }
   if (el.id === "mvAck") { S.mv.ack = el.checked; const yes = $(".modal [data-yes]"); if (yes && S.mv.level === "danger") yes.disabled = !el.checked; }
 });
 PAGE_RENDERERS.push(renderMove);
@@ -214,6 +257,25 @@ PAGE_ENTER.move = () => moveLoad(false);
 Object.assign(ACTIONS, {
   "mv-move": el => moveFolder(el.dataset.path),
   "mv-safer": el => { S.mv.switchTo = el.dataset.path; const no = $(".modal [data-no]"); if (no) no.click(); },
+  "cd-find": async () => {
+    try {
+      const res = await runJob(api("candidates_find", (S.mv.cand && S.mv.cand.drive) || "C:\\"), $("#mvJob"), t("mv.finding"));
+      if (res) { S.mv.cand = res; renderMoveBody(); }
+    } catch (e) { fail(e); }
+  },
+  "cd-move": async el => {
+    const x = S.mv.cand.items[+el.dataset.i];
+    if (x.kind !== "versions") return moveFolder(x.path, { dest: x.dest, link: x.link });
+    const ok = await modal({ title: t("mv.ver_t", { n: x.names.length, name: base(x.path) }), ok: t("mv.ver_btn"),
+      body: `<p style="overflow-wrap:anywhere">${t("mv.ver_b", { dest: x.dest + ":\\SpaceSweep", size: size(x.size), keep: x.keep.join(", "), d: x.path.slice(0, 2) })}</p>${x.dest_lost ? `<div class="note warn">${icon("alert")}<div>${t("mv.ver_lost", { d: x.dest + ":", n: x.dest_lost })}</div></div>` : ""}` });
+    if (!ok) return;
+    try {
+      const res = await runJob(api("versions_archive", x.path, x.names, x.dest + ":\\SpaceSweep"), $("#mvJob"), t("mv.moving"));
+      if (!res) return;
+      toast(t("mv.done", { name: base(x.path), target: res.target, size: size(res.size) }));
+      loadDrives(); moveLoad();
+    } catch (e) { fail(e); }
+  },
   "mv-other": async () => { const p = await pickFolder(); if (p) moveFolder(p); },
   "ex-move": el => moveFolder(el.dataset.path),
   "mv-restore": async el => {

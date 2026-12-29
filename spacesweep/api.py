@@ -149,12 +149,12 @@ class Api:
         return self._jobs.start("move-drives", lambda job: {"drives": movesafety.drives(job),
                                                              "system": os.environ.get("SystemDrive", "C:")[0].upper()})
 
-    def move_safety(self, src, dest_root):
+    def move_safety(self, src, dest_root, link=True):
         """Verdict for one folder and one target drive (inspection is cached)."""
         from . import mover
 
         def run(job):
-            v = mover.safety(self._folder(src), dest_root, job)
+            v = mover.safety(self._folder(src), dest_root, job, bool(link))
             info = v["info"]
             return {"level": v["level"], "reasons": v["reasons"], "drive": v["drive"], "best": v["best"], "tier": v["tier"],
                     "info": {k: info.get(k) for k in ("app", "roles", "hot", "config", "on_path", "running", "safer", "prefer", "used_days", "files")},
@@ -164,6 +164,19 @@ class Api:
     def move_restore(self, src):
         from . import mover
         return self._jobs.start("move-restore", mover.restore, src)
+
+    def candidates_find(self, drive_root="C:\\"):
+        """Look for big folders that can leave the drive. Read-only."""
+        from . import candidates
+        return self._jobs.start("candidates", candidates.find, drive_root)
+
+    def candidates_last(self):
+        from . import candidates
+        return candidates.last()
+
+    def versions_archive(self, parent, names, dest_root):
+        from . import mover
+        return self._jobs.start("versions", mover.archive_versions, self._folder(parent), list(names), dest_root)
 
     def move_free(self, src):
         """Delete the original kept after a move (checks the copy first)."""

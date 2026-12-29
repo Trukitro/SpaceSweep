@@ -88,12 +88,14 @@ def build(job, drive_root, target_bytes):
     if others:
         sugg = [s for s in mover.suggestions() if _on(s["path"], drive_root)]
         room = max(d["free"] for d in others)
-        size = min(room // 2, sum(s["size"] for s in sugg))
+        from . import candidates
+        found = [c for c in (candidates.last(drive_root) or {}).get("items", []) if c.get("dest")]
+        size = min(room // 2, sum(s["size"] for s in sugg) + sum(c["size"] for c in found))
         if size:
             steps.append({"id": "move", "risk": 2, "page": "move", "size": size,
                           "title": T("Mover carpetas pesadas a otro disco", "Move heavy folders to another drive"),
-                          "detail": T("Modelos de IA, SDKs, cachés de compilación; siguen funcionando por enlace.",
-                                      "AI models, SDKs, build caches; they keep working through a link.")})
+                          "detail": T("Modelos de IA, SDKs, cachés de compilación" + (f" y {len(found)} carpetas grandes que encontró el detector." if found else "; siguen funcionando por enlace."),
+                                      "AI models, SDKs, build caches" + (f" and {len(found)} big folders the detector found." if found else "; they keep working through a link."))})
 
     job.update(message="games", progress=0.9)
     idle = [g for g in inventory.games(job)["games"] if _on(g["path"], drive_root)

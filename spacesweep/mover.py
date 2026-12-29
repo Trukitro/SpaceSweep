@@ -154,13 +154,13 @@ def _make_junction(link, target):
         raise OSError(f"mklink failed: {out.strip()}")
 
 
-def safety(src, dest_root, job=None):
+def safety(src, dest_root, job=None, link=True):
     """Assessment for moving src to dest_root: {"level", "reasons", "info", "drive"}."""
     from . import movesafety
     info = movesafety.inspect(src, job)
     every = movesafety.drives()
     drive = every.get(_drive(dest_root)[:1], {"letter": _drive(dest_root)[:1]})
-    level, reasons = movesafety.assess(info, drive)
+    level, reasons = (movesafety.assess if link else movesafety.assess_archive)(info, drive)
     return {"level": level, "reasons": reasons, "info": info, "drive": drive,
             "best": movesafety.best_drive(info, every), "tier": movesafety.tier(info)}
 
@@ -173,7 +173,7 @@ def _undo_swap(src, old, target):
     shutil.rmtree(long_path(target), ignore_errors=True)
 
 
-def move(job, src, dest_root, link=True, ack=False):
+def move(job, src, dest_root, link=True, ack=False, extra=None):
     from . import movesafety
     src = os.path.abspath(src)
     size, files, target = check(src, dest_root, link)
@@ -181,19 +181,16 @@ def move(job, src, dest_root, link=True, ack=False):
         raise ValueError("La carpeta contiene enlaces; no se mueve por seguridad / folder contains links")
     if job:
         job.update(message="checking", progress=-1)
-    verdict = safety(src, dest_root, job) if link else {"level": "ok", "reasons": [], "info": {}, "drive": {}}
+    verdict = safety(src, dest_root, job, link)
     if verdict["level"] == "block":
         raise ValueError(movesafety.reasons_text(verdict["reasons"]) or "No es seguro mover esta carpeta a ese disco.")
     if verdict["level"] == "danger" and not ack:
         raise ValueError("Confirma que entiendes el riesgo: " + movesafety.reasons_text(verdict["reasons"]))
-    smoke = verdict["info"].get("smoke") or []
+    smoke = (verdict["info"].get("smoke") or []) if link else []
     before = movesafety.run_smoke(smoke)
     smoke_ok = [c for c, r in zip(smoke, before) if r["ok"]]
     rels = movesafety.sample_files(src) if link else []
     sums = movesafety.digests(src, rels)
-    if not link and any(r["key"] == "repair" for r in movesafety.assess(
-            {"src": src}, movesafety.drives().get(_drive(dest_root)[:1], {}))[1]):
-        raise ValueError(f"Windows marcó {_drive(dest_root)} para reparar: repáralo en Dock Lab antes de guardar nada ahí.")
     probe = src + ".spacesweep-locktest"
     try:
         os.rename(src, probe)
@@ -233,9 +230,50 @@ def move(job, src, dest_root, link=True, ack=False):
     info, drive = verdict["info"], verdict["drive"]
     _record({"src": src, "target": target, "size": size, "files": files, "time": time.time(), "link": link,
              "app": info.get("app"), "roles": info.get("roles", []), "usb": bool(drive.get("usb")), "level": verdict["level"],
-             "old": old, "keep_until": time.time() + KEEP_DAYS * fsutil.DAY})
+             "old": old, "keep_until": time.time() + KEEP_DAYS * fsutil.DAY, **(extra or {})})
     return {"src": src, "target": target, "size": size, "files": files, "link": link, "checked": checked,
             "smoke": after, "level": verdict["level"], "old": old}
+
+
+def _regroup(folder, parent):
+    """Put archived versions back into their folder. What already exists there is left alone."""
+    os.makedirs(parent, exist_ok=True)
+    for name in os.listdir(folder):
+        if not os.path.lexists(os.path.join(parent, name)):
+            os.rename(os.path.join(folder, name), os.path.join(parent, name))
+    try:
+        os.rmdir(folder)
+    except OSError:
+        pass
+    return not os.path.exists(folder)
+
+
+def archive_versions(job, parent, names, dest_root):
+    """Gather old builds into "<parent> (versiones viejas)" next to it and archive that one folder.
+
+    Gathering is a rename on the same drive. If the move fails they go straight back.
+    """
+    parent = os.path.abspath(parent)
+    names = list(dict.fromkeys(names))
+    if not names or any(os.path.basename(n) != n or n in (".", "..") for n in names):
+        raise ValueError("Lista de versiones no válida / invalid version list")
+    missing = [n for n in names if not os.path.isdir(os.path.join(parent, n)) or is_link_path(os.path.join(parent, n))]
+    if missing:
+        raise ValueError(f"Ya no está: {missing[0]}. Vuelve a buscar. / no longer there, search again")
+    group = parent + " (versiones viejas)"
+    if os.path.lexists(group) or os.path.exists(group + OLD_SUFFIX):
+        raise ValueError(f"Ya hay versiones archivadas de esta carpeta: libera o trae de vuelta «{os.path.basename(group)}» primero.")
+    os.mkdir(group)
+    try:
+        for n in names:
+            os.rename(os.path.join(parent, n), os.path.join(group, n))
+        res = move(job, group, dest_root, link=False, extra={"parent": parent, "count": len(names)})
+    except BaseException as exc:
+        _regroup(group, parent)
+        if isinstance(exc, PermissionError):
+            raise ValueError(f"Hay archivos en uso en esas versiones / files in use ({exc})") from exc
+        raise
+    return {**res, "versions": len(names)}
 
 
 def _find(src):
@@ -296,6 +334,15 @@ def free_original(job, src):
 
 
 def restore(job, src):
+    """Bring a moved folder back; archived versions return to the folder they came from."""
+    rec = _find(src)
+    res = _restore(job, src)
+    if rec.get("parent") and _regroup(res["src"], rec["parent"]):
+        res["src"] = rec["parent"]
+    return res
+
+
+def _restore(job, src):
     """Bring a moved folder back: remove the junction, copy the data home, delete the target copy."""
     src = os.path.abspath(src)
     rec = _find(src)

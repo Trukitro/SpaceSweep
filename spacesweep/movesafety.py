@@ -385,6 +385,19 @@ def assess(info, drive):
     return level, reasons
 
 
+def assess_archive(info, drive):
+    """Verdict for putting a folder away without a link: only the disk's health and open programs matter."""
+    plain = {**info, "roles": ["data"], "hot": False, "on_path": [], "config": [], "smoke": [], "safer": [], "prefer": None, "models": 0}
+    reasons = [r for r in assess(plain, drive)[1] if r["key"] in ("repair", "running", "flaky", "lost_writes", "cold")]
+    found = {r["key"] for r in reasons}
+    level = "block" if found & {"repair", "running"} else "caution" if found & {"flaky", "lost_writes"} else "ok"
+    if info.get("on_path"):
+        level = "block"
+        reasons.insert(0, _r("path", "Está en el PATH: sin enlace, esos programas dejarían de encontrarse.",
+                             "It's on PATH: without a link those programs would no longer be found."))
+    return level, reasons
+
+
 def reasons_text(reasons, lang="es"):
     return " ".join(r[lang] for r in reasons if r["key"] not in ("safer", "prefer", "smoke", "recent", "cold"))
 

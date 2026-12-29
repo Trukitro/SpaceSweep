@@ -63,6 +63,7 @@ It's a small native window (pywebview + HTML/CSS/JS) on top of a pure-Python eng
 ### Organize
 - **Downloads**: exact copies, unfinished downloads, old installers, extracted zips; sort by type with **undo**.
 - **My folders**: Documents, Pictures and Videos by type, biggest files, old big files and likely leftovers; photos by EXIF date with **undo**.
+- **Big folder finder**: looks through your own folders (never Windows or installed programs) for what can leave C: and says where it should go: AI models to an internal SSD, folders untouched for a month to an archive disk, old numbered builds archived as a group keeping the last three.
 - **Move to another drive**: copy, read every file back to verify it, and leave a junction, so programs keep the same path. The original is kept until you free it. It recommends an internal SSD for programs and AI models, and an archive disk for folders you no longer touch. Before moving it checks what the folder holds (programs on PATH, settings, caches) and what the target is (dock/USB or internal, SSD or HDD, recent disconnects, lost writes). It warns or refuses when the app would break with the dock off, and suggests moving only the cache. After moving it re-runs the app's own check (`cargo --version`, `adb version`) and undoes the move if the app stopped working. Reversible with *Bring back*.
 - **USB disks and docks**: how each dock is really connected (USB 2 vs USB 3 link, hubs in between, UASP or BOT driver, motherboard USB 2 ports), disk errors from the last 30 days with the worst disk pointed out, and whether it is unstable right now. Each finding explains how to fix it. Includes a live **port finder**, an uncached **speed test** per disk or all at once, a USB selective-suspend switch, and **moving data onto the disks** in archive mode (no junction, safe if the dock is unplugged). A failing disk can be **turned off** in Windows on its own (Home or USB disks), so it stops freezing the PC every time the dock is plugged in; the other disks keep working.
 
@@ -136,6 +137,7 @@ spacesweep/
   duplicates.py   exact duplicates, backup mode, hard links   photos.py      similar photos (shell thumbnails + dHash)
   devprojects.py  regenerable folders in code projects        inventory.py   programs, games, dev tools, AI models
   compress.py     transparent NTFS compression                planner.py     "free N GB" plan
+  candidates.py   finds big folders that can leave the drive and picks the right disk for each
   mover.py        move to another drive behind a junction     recordings.py  game capture folders
   recyclebin.py   $I/$R parsing, empty-older-than             winmaint.py    DISM, restore points
   automation.py   scheduled tasks, notifications              shellmenu.py   Explorer right-click entry
@@ -151,7 +153,7 @@ tests/            unit tests (temp folders only)       tools/   make_icon.py, sc
 installer/        Inno Setup script                    packaging/winget/   winget manifests
 ```
 
-Run the tests with `python -m unittest discover -v`.
+Run the tests with `python -m pytest` (needs `pip install pytest`).
 
 ---
 

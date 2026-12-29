@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.9.0 — 2026-12-29
+
+- **Find big folders** (Move to another drive page): looks through your own folders for what can leave C: and says what each one is and which disk suits it. It never looks inside Windows, Program Files, ProgramData or AppData, and moves nothing by itself.
+  - **Untouched for 30 days**: an archive disk.
+  - **AI models**: an internal SSD, where they load much faster.
+  - **Old builds**: in a folder of numbered versions it keeps the last three and archives the rest as one group. *Bring back* returns each one to its place.
+  - **Idle projects**: whole code projects untouched for 90 days.
+- **What it leaves out:** installed programs, folders on PATH, cloud-only files, and source code of active projects. In a git repository it only suggests what git ignores.
+- If a scheduled task, a service or a shortcut opens something in a folder, the finder says so, keeps the path working with a link and recommends an internal disk.
+- The move dialog now **selects the recommended disk** by itself, and lets you choose between leaving a link and just archiving.
+- *Free N GB* counts what the finder found in the last 7 days.
+- Fix: archiving a folder without a link now also checks for open programs and the health of the disk.
+
 ## 1.8.0 — 2026-12-29
 
 - **Temp cleanup no longer touches work in progress.** It used to delete any file older than 1 day inside `%TEMP%`, even in the middle of a project a tool was still using. Now each folder is all or nothing: it goes only if nothing inside changed in 3 days, holds no git repository and no program has it open.
