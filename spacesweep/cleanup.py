@@ -26,6 +26,25 @@ SYS = E.get("SystemDrive", "C:") + "\\"
 HOME = os.path.expanduser("~")
 
 
+TEMP = E.get("TEMP") or os.path.join(LOCAL, "Temp")
+AI_TEMP = ("claude",)       # folders in %TEMP% where AI sessions keep their work
+AI_SESSION_DAYS = 14
+
+
+def ai_session_units(job=None, now=None):
+    """Claude session folders (%TEMP%\\claude\\*\\<session>) idle for two weeks and without a git repository."""
+    out = []
+    for name in AI_TEMP:
+        try:
+            parents = [e.path for e in os.scandir(os.path.join(TEMP, name))
+                       if e.is_dir(follow_symlinks=False) and not fsutil.is_link_entry(e)]
+        except OSError:
+            continue
+        for p in parents:
+            out += fsutil.stale_units(p, AI_SESSION_DAYS, job, now=now)
+    return out
+
+
 def T(es, en):
     return {"es": es, "en": en}
 
@@ -65,14 +84,15 @@ RULES = [
          name=T("Archivos temporales de tu usuario", "Your temporary files"),
          what=T("Archivos que los programas dejan en %TEMP% mientras instalan o trabajan.",
                 "Files programs leave in %TEMP% while installing or working."),
-         effect=T("Nada. Solo se borran los de más de 1 día; los que estén en uso se saltan.",
-                  "Nothing. Only files older than 1 day; files in use are skipped."),
-         paths=[E.get("TEMP", os.path.join(LOCAL, "Temp"))], older=1),
+         effect=T("Nada. Solo se borra lo que nadie ha tocado en 3 días. Si una carpeta tiene un archivo reciente, un repositorio git o algo abierto, se queda entera. Las sesiones de Claude van aparte.",
+                  "Nothing. Only what hasn't been touched for 3 days. A folder with a recent file, a git repository or something open stays whole. Claude sessions are listed separately."),
+         paths=[TEMP], units=lambda job, now=None: fsutil.stale_units(TEMP, 3, job, skip=AI_TEMP, now=now)),
     dict(id="win_temp", group="safe", icon="temp", admin=True,
          name=T("Temporales de Windows", "Windows temporary files"),
          what=T("La carpeta Temp del sistema (C:\\Windows\\Temp).", "The system Temp folder (C:\\Windows\\Temp)."),
-         effect=T("Nada. Solo los de más de 1 día.", "Nothing. Only files older than 1 day."),
-         paths=[os.path.join(WIN, "Temp")], older=1),
+         effect=T("Nada. Solo lo que nadie ha tocado en 3 días.", "Nothing. Only what hasn't been touched for 3 days."),
+         paths=[os.path.join(WIN, "Temp")],
+         units=lambda job, now=None: fsutil.stale_units(os.path.join(WIN, "Temp"), 3, job, now=now)),
     dict(id="nvidia_shader", group="safe", icon="gpu",
          name=T("Caché de shaders de NVIDIA", "NVIDIA shader cache"),
          what=T("Shaders compilados por el driver para tus juegos (los archivos .nvph). Crece sin límite.",
@@ -204,6 +224,13 @@ RULES = [
                 "Songs Spotify cached while you listened (not your offline downloads)."),
          effect=T("Las canciones se vuelven a cargar de internet.", "Songs stream from the internet again."),
          paths=[os.path.join(LOCAL, "Spotify", "Data")]),
+    dict(id="ai_sessions", group="review", icon="brain",
+         name=T("Sesiones viejas de Claude", "Old Claude sessions"),
+         what=T("Carpetas de trabajo que las sesiones de Claude dejan en %TEMP%\\claude. Pueden tener videos, imágenes o copias de proyectos.",
+                "Work folders Claude sessions leave in %TEMP%\\claude. They may hold videos, images or project copies."),
+         effect=T("Pierdes los archivos que esas sesiones no hayan guardado en otro sitio. Solo entran las que llevan 14 días sin cambios; las que tienen un repositorio git se quedan.",
+                  "You lose files those sessions didn't save elsewhere. Only sessions unchanged for 14 days; the ones holding a git repository stay."),
+         paths=[os.path.join(TEMP, n) for n in AI_TEMP], units=ai_session_units),
     # ------------------------------------------------------------ space (pointers only)
     dict(id="wsl_disks", group="space", icon="disk", mode="info",
          name=T("Discos de WSL (Linux) y Docker", "WSL (Linux) and Docker disks"),
@@ -322,7 +349,11 @@ def _measure(rule, drive_root, job):
             item["paths"].append({"path": p, "size": None})
             item["measured"] = False
             continue
-        size, count = fsutil.dir_size(p, rule.get("older", 0), job)
+        if rule.get("units"):
+            units = rule["units"](job)
+            size, count = sum(u[1] for u in units), sum(u[2] for u in units)
+        else:
+            size, count = fsutil.dir_size(p, rule.get("older", 0), job)
         item["paths"].append({"path": p, "size": size})
         item["size"] += size
         item["files"] += count
@@ -385,6 +416,11 @@ def clean(job, rule_ids, drive_root):
         try:
             for path in _resolve(rule):
                 if not _on_drive(path, drive_root):
+                    continue
+                if rule.get("units"):
+                    for unit, _, _ in rule["units"](job):
+                        for key, n_ in zip(("freed", "deleted", "skipped"), fsutil.delete_unit(unit, job)):
+                            entry[key] += n_
                     continue
                 if os.path.isfile(path):
                     try:

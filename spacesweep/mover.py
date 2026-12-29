@@ -6,15 +6,16 @@ live on another drive (J:\\SpaceSweep\\...). Junctions need no administrator rig
 Order of operations, so a failure at any step leaves the original untouched:
   1. checks: not protected, not a link, target drive is NTFS and has room
   2. lock test: rename the folder and back (fails if a program has files open)
-  3. copy everything to the target, then verify file count and total bytes
+  3. copy everything to the target, then read every file back from the disk and compare its hash
   4. rename the original to "<name>.spacesweep-old" (instant, same drive)
   5. create the junction; if that fails, rename the original back
-  6. only now delete the old copy
+  6. keep the original as "<name>.spacesweep-old" until the user frees it (free_original), so a disk
+     that fails days later costs nothing. The space is only recovered at that point
 
 Since 1.7 the move is also checked against what the folder holds and where it goes
 (movesafety): it is refused on a disk Windows flagged for repair, needs an explicit OK
-when the app would break with the dock off, compares the content of a sample of files
-before the swap and through the link after it, and runs the app's own quick check
+when the app would break with the dock off, reads a sample of files again through the
+link after the swap, and runs the app's own quick check
 (``cargo --version``...) before and after. If the app worked before and not after,
 everything is put back as it was.
 """
@@ -24,12 +25,13 @@ import os
 import shutil
 import time
 
-from . import fsutil, winapi
+from . import bench, fsutil, winapi
 from .fsutil import is_link_path, long_path
 
 RECORDS = "moves.json"
 OLD_SUFFIX = ".spacesweep-old"
 MARGIN = 512 * 1024 * 1024
+KEEP_DAYS = 7  # how long we suggest keeping the original; nothing is ever deleted on its own
 
 
 def _fs_type(root):
@@ -55,6 +57,8 @@ def check(src, dest_root, link=True):
         raise ValueError("La carpeta no existe / folder not found")
     if is_link_path(src):
         raise ValueError("Ya es un enlace (¿ya se movió?) / already a link")
+    if os.path.exists(src + OLD_SUFFIX):
+        raise ValueError(f"Queda un original de un movimiento anterior: libéralo primero / free the previous original first: {src + OLD_SUFFIX}")
     fsutil.check_deletable(src)
     for p in (os.environ.get("ProgramFiles", ""), os.environ.get("ProgramFiles(x86)", ""), os.environ.get("SystemRoot", "")):
         if p and os.path.normcase(src).startswith(os.path.normcase(p) + os.sep):
@@ -85,6 +89,50 @@ def _has_links(root):
     return False
 
 
+def _listing(root):
+    """{relative path: (size, mtime_ns)} for every file."""
+    base = long_path(root)
+    return {os.path.relpath(p, base): (size, int(mtime * 1000)) for p, size, mtime, _ in fsutil.walk_files(base)}
+
+
+def _verified_copy(src, dst, job, total):
+    """Copy src to dst and prove it: every file is read back from the target disk and compared. Returns files checked."""
+    before = _listing(src)
+    _copy_tree(src, dst, job, total)
+    if job:
+        job.update(message="verifying", progress=0)
+    copied = _listing(dst)
+    if {r: v[0] for r, v in copied.items()} != {r: v[0] for r, v in before.items()}:
+        raise OSError("La copia no coincide / copy verification failed")
+    done = 0
+
+    def tick(n):
+        nonlocal done
+        done += n
+        if job:
+            job.update(progress=min(1, done / max(1, total)))
+
+    for rel in before:
+        if job:
+            job.check()
+            job.update(current=rel)
+        a = bench.hash_uncached(os.path.join(long_path(src), rel), job)
+        if a != bench.hash_uncached(os.path.join(long_path(dst), rel), job, tick):
+            raise OSError(f"El contenido copiado no coincide / copied content differs: {rel}")
+    if _listing(src) != before:
+        raise OSError("La carpeta cambió durante la copia: cierra lo que la use y repite / the folder changed while copying")
+    return len(before)
+
+
+def _delete_tree(path, job=None):
+    fsutil.delete_contents(long_path(path), 0, job)
+    try:
+        os.rmdir(long_path(path))
+    except OSError:
+        pass
+    return not os.path.exists(path)
+
+
 def _copy_tree(src, dst, job, total):
     done = 0
     for cur, dirs, files in os.walk(long_path(src)):
@@ -110,9 +158,11 @@ def safety(src, dest_root, job=None):
     """Assessment for moving src to dest_root: {"level", "reasons", "info", "drive"}."""
     from . import movesafety
     info = movesafety.inspect(src, job)
-    drive = movesafety.drives().get(_drive(dest_root)[:1], {"letter": _drive(dest_root)[:1]})
+    every = movesafety.drives()
+    drive = every.get(_drive(dest_root)[:1], {"letter": _drive(dest_root)[:1]})
     level, reasons = movesafety.assess(info, drive)
-    return {"level": level, "reasons": reasons, "info": info, "drive": drive}
+    return {"level": level, "reasons": reasons, "info": info, "drive": drive,
+            "best": movesafety.best_drive(info, every), "tier": movesafety.tier(info)}
 
 
 def _undo_swap(src, old, target):
@@ -141,6 +191,9 @@ def move(job, src, dest_root, link=True, ack=False):
     smoke_ok = [c for c, r in zip(smoke, before) if r["ok"]]
     rels = movesafety.sample_files(src) if link else []
     sums = movesafety.digests(src, rels)
+    if not link and any(r["key"] == "repair" for r in movesafety.assess(
+            {"src": src}, movesafety.drives().get(_drive(dest_root)[:1], {}))[1]):
+        raise ValueError(f"Windows marcó {_drive(dest_root)} para reparar: repáralo en Dock Lab antes de guardar nada ahí.")
     probe = src + ".spacesweep-locktest"
     try:
         os.rename(src, probe)
@@ -150,11 +203,7 @@ def move(job, src, dest_root, link=True, ack=False):
     if job:
         job.update(message="copying", progress=0)
     try:
-        _copy_tree(src, target, job, size)
-        if fsutil.dir_size(long_path(target))[:2] != (size, files):
-            raise OSError("La copia no coincide / copy verification failed")
-        if movesafety.digests(target, rels) != sums:
-            raise OSError("El contenido copiado no coincide / copied content differs")
+        checked = _verified_copy(src, target, job, size)
     except BaseException:
         shutil.rmtree(long_path(target), ignore_errors=True)
         raise
@@ -181,31 +230,90 @@ def move(job, src, dest_root, link=True, ack=False):
             raise ValueError(f"Se deshizo el movimiento: {why}. La carpeta quedó como estaba en {_drive(src)}.")
     else:
         after = []
-    if job:
-        job.update(message="cleaning", progress=-1)
-    fsutil.delete_contents(long_path(old))
-    try:
-        os.rmdir(long_path(old))
-    except OSError:
-        pass
     info, drive = verdict["info"], verdict["drive"]
     _record({"src": src, "target": target, "size": size, "files": files, "time": time.time(), "link": link,
-             "app": info.get("app"), "roles": info.get("roles", []), "usb": bool(drive.get("usb")), "level": verdict["level"]})
-    return {"src": src, "target": target, "size": size, "files": files, "link": link, "checked": len(rels),
-            "smoke": after, "level": verdict["level"], "leftover": os.path.exists(old)}
+             "app": info.get("app"), "roles": info.get("roles", []), "usb": bool(drive.get("usb")), "level": verdict["level"],
+             "old": old, "keep_until": time.time() + KEEP_DAYS * fsutil.DAY})
+    return {"src": src, "target": target, "size": size, "files": files, "link": link, "checked": checked,
+            "smoke": after, "level": verdict["level"], "old": old}
+
+
+def _find(src):
+    rec = next((r for r in list_moves() if os.path.normcase(r["src"]) == os.path.normcase(os.path.abspath(src))), None)
+    if not rec:
+        raise ValueError("No hay registro de ese movimiento / no record of that move")
+    return rec
+
+
+def _damaged(old, target, job=None):
+    """Files the user hasn't changed since the move whose content on the target no longer matches the original."""
+    a, b = _listing(old), _listing(target)
+    same = [r for r, v in a.items() if b.get(r) == v]
+    total, done, bad = sum(a[r][0] for r in same), 0, []
+
+    def tick(n):
+        nonlocal done
+        done += n
+        if job:
+            job.update(progress=min(1, done / max(1, total)))
+
+    for rel in same:
+        if job:
+            job.check()
+            job.update(current=rel)
+        try:
+            ok = bench.hash_uncached(os.path.join(long_path(old), rel), job) == \
+                bench.hash_uncached(os.path.join(long_path(target), rel), job, tick)
+        except OSError:
+            ok = False
+        if not ok:
+            bad.append(rel)
+    return bad
+
+
+def free_original(job, src):
+    """Delete the original kept after a move, once the copy on the other drive is proven readable and intact."""
+    rec = _find(src)
+    old = rec.get("old")
+    if not old or not os.path.isdir(old):
+        raise ValueError("Ya no queda original que borrar / no original left")
+    if not old.endswith(OLD_SUFFIX) or is_link_path(old):
+        raise ValueError("Ruta inesperada; no se borra nada / unexpected path")
+    if not rec["target_ok"] or (rec["link"] and not rec["linked"]):
+        raise ValueError(f"No se puede leer la copia en {rec['target']}: el original se queda / the copy can't be read")
+    if job:
+        job.update(message="verifying", progress=0)
+    size = fsutil.dir_size(long_path(old))[0]
+    if size and not fsutil.dir_size(long_path(rec["target"]))[1]:
+        raise ValueError("La copia está vacía: el original se queda / the copy is empty")
+    bad = _damaged(old, rec["target"], job)
+    if bad:
+        raise ValueError(f"{len(bad)} archivos de la copia están dañados ({bad[0]}…): el original se queda. Usa «Traer de vuelta».")
+    gone = _delete_tree(old, job)
+    if gone:
+        _record({k: v for k, v in rec.items() if k not in ("old", "keep_until", "linked", "target_ok", "old_ok", "old_ready")})
+    return {"src": rec["src"], "freed": size - (0 if gone else fsutil.dir_size(long_path(old))[0]), "leftover": None if gone else old}
 
 
 def restore(job, src):
     """Bring a moved folder back: remove the junction, copy the data home, delete the target copy."""
     src = os.path.abspath(src)
-    rec = next((r for r in list_moves() if os.path.normcase(r["src"]) == os.path.normcase(src)), None)
-    if not rec:
-        raise ValueError("No hay registro de ese movimiento / no record of that move")
-    target = rec["target"]
-    if not os.path.isdir(target):
-        raise ValueError("La copia en el otro disco ya no existe / target copy is missing")
+    rec = _find(src)
+    target, old = rec["target"], rec["old"] if rec["old_ok"] else None
     if os.path.lexists(src) and not is_link_path(src):
         raise ValueError("Ya hay una carpeta normal en la ruta original / a real folder exists at the original path")
+    # The original is still here and nothing changed on the copy (or the copy is gone): just put it back.
+    if old and (not os.path.isdir(target) or _listing(old) == _listing(target)):
+        lost = not os.path.isdir(target)
+        if os.path.lexists(src):
+            os.rmdir(src)
+        os.rename(old, src)
+        if not lost:
+            _delete_tree(target, job)
+        _forget(src)
+        return {"src": src, "size": rec["size"], "from_original": True, "copy_missing": lost}
+    if not os.path.isdir(target):
+        raise ValueError("La copia en el otro disco ya no existe / target copy is missing")
     size, files = fsutil.dir_size(long_path(target))
     if shutil.disk_usage(_drive(src) + "\\").free < size + MARGIN:
         raise ValueError("No hay espacio suficiente para traerla de vuelta / not enough space to bring it back")
@@ -213,23 +321,22 @@ def restore(job, src):
         os.rmdir(src)  # removes only the junction
     staging = src + ".spacesweep-restoring"
     try:
-        _copy_tree(target, staging, job, size)
-        if fsutil.dir_size(long_path(staging))[:2] != (size, files):
-            raise OSError("La copia no coincide / copy verification failed")
+        _verified_copy(target, staging, job, size)
         os.rename(staging, src)
     except BaseException:
         shutil.rmtree(long_path(staging), ignore_errors=True)
         if rec.get("link", True) and not os.path.lexists(src):
             _make_junction(src, target)  # put things back as they were
         raise
-    fsutil.delete_contents(long_path(target))
-    try:
-        os.rmdir(long_path(target))
-    except OSError:
-        pass
+    _delete_tree(target, job)
+    _forget(src)
+    # The copy had newer files, so it won; the first original stays for the user to compare or delete.
+    return {"src": src, "size": size, "from_original": False, "old": old}
+
+
+def _forget(src):
     data = [r for r in fsutil.load_json(RECORDS, []) if os.path.normcase(r["src"]) != os.path.normcase(src)]
     fsutil.save_json(RECORDS, data)
-    return {"src": src, "size": size}
 
 
 def _record(rec):
@@ -245,6 +352,8 @@ def list_moves():
         r.setdefault("link", True)
         r["linked"] = is_link_path(r["src"]) and os.path.isdir(r["src"])
         r["target_ok"] = os.path.isdir(r["target"])
+        r["old_ok"] = bool(r.get("old")) and os.path.isdir(r["old"])
+        r["old_ready"] = r["old_ok"] and time.time() >= r.get("keep_until", 0)
         out.append(r)
     return out
 

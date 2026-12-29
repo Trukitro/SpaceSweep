@@ -156,7 +156,7 @@ class Api:
         def run(job):
             v = mover.safety(self._folder(src), dest_root, job)
             info = v["info"]
-            return {"level": v["level"], "reasons": v["reasons"], "drive": v["drive"],
+            return {"level": v["level"], "reasons": v["reasons"], "drive": v["drive"], "best": v["best"], "tier": v["tier"],
                     "info": {k: info.get(k) for k in ("app", "roles", "hot", "config", "on_path", "running", "safer", "prefer", "used_days", "files")},
                     "smoke": [" ".join([os.path.basename(c[0])] + c[1:]) for c in info.get("smoke", [])]}
         return self._jobs.start("move-safety", run)
@@ -164,6 +164,11 @@ class Api:
     def move_restore(self, src):
         from . import mover
         return self._jobs.start("move-restore", mover.restore, src)
+
+    def move_free(self, src):
+        """Delete the original kept after a move (checks the copy first)."""
+        from . import mover
+        return self._jobs.start("move-free", mover.free_original, src)
 
     def move_list(self):
         from . import mover

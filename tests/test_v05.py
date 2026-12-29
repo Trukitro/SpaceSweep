@@ -87,6 +87,8 @@ class MoverRoundTrip(TempCase):
             with open(os.path.join(src, "sub", "b.bin"), "rb") as fh:  # still readable through the junction
                 self.assertEqual(fh.read(), b"b" * 100)
             self.assertTrue(os.path.isfile(os.path.join(res["target"], "a.gguf")))
+            self.assertTrue(os.path.isdir(src + mover.OLD_SUFFIX))  # kept until the user frees it
+            self.assertEqual(mover.free_original(Job("t"), src)["freed"], 4196)
             self.assertFalse(os.path.exists(src + mover.OLD_SUFFIX))
             self.assertEqual(len(mover.list_moves()), 1)
             self.assertTrue(mover.list_moves()[0]["linked"])

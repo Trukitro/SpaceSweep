@@ -43,6 +43,46 @@ def _open(path, write):
     return h
 
 
+def hash_uncached(path, job=None, on_bytes=None):
+    """BLAKE2 of a file as the disk returns it, not as Windows remembers it in RAM."""
+    import hashlib
+    h = hashlib.blake2b(digest_size=16)
+    if not winapi.IS_WINDOWS:
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(BLOCK), b""):
+                h.update(chunk)
+                if job:
+                    job.check()
+                if on_bytes:
+                    on_bytes(len(chunk))
+        return h.hexdigest()
+    handle = _k.CreateFileW(path, GENERIC_READ, 1, None, 3, NO_BUFFERING, None)  # share read, OPEN_EXISTING
+    if handle in (None, INVALID):
+        raise OSError(ctypes.get_last_error(), f"cannot open {path}")
+    buf = _k.VirtualAlloc(None, BLOCK, 0x3000, 0x04)
+    done = wintypes.DWORD()
+    try:
+        while True:
+            if not _k.ReadFile(handle, buf, BLOCK, ctypes.byref(done), None):
+                err = ctypes.get_last_error()
+                if err == 38:  # ERROR_HANDLE_EOF
+                    break
+                raise OSError(err, f"read failed: {path}")
+            if not done.value:
+                break
+            h.update((ctypes.c_char * done.value).from_address(buf))
+            if job:
+                job.check()
+            if on_bytes:
+                on_bytes(done.value)
+            if done.value < BLOCK:
+                break
+    finally:
+        _k.VirtualFree(buf, 0, 0x8000)
+        _k.CloseHandle(handle)
+    return h.hexdigest()
+
+
 def test_drive(root, mb=256, job=None, progress=None):
     """Write then read `mb` MiB on `root` (e.g. 'H:\\'). Returns MB/s for each, or an error message."""
     result = {"root": root, "mb": mb, "write_mbs": None, "read_mbs": None, "error": None}

@@ -4,12 +4,16 @@
 Object.assign(I18N.es, { mv: {
   nav: "Mover a otro disco", title: "Mover a otro disco",
   sub: "Pasa una carpeta pesada (modelos de IA, SDKs, cachés de compilación…) a otro disco y deja un enlace en su lugar: los programas la siguen encontrando en la misma ruta, pero ya no ocupa C:. Se puede deshacer.",
-  how: "Cómo funciona: copia todo al otro disco, comprueba que la copia es idéntica (archivos y bytes), y solo entonces cambia la carpeta original por un enlace (junction). Si algo falla, la original queda intacta. Cierra el programa que usa la carpeta antes de moverla.",
+  how: "Cómo funciona: copia todo al otro disco, lee de vuelta cada archivo para comprobar que es idéntico, y solo entonces pone un enlace (junction) en su lugar. El original se guarda al lado: el espacio se recupera cuando pulses «Liberar original». Si algo falla, todo queda como estaba. Cierra el programa que usa la carpeta antes de moverla.",
   moved: "Carpetas movidas", none_moved: "Todavía no has movido ninguna carpeta.", now_at: "Ahora en", archived: "Archivada en", broken: "El enlace o la copia ya no existen: revisa",
   restore: "Traer de vuelta", restore_t: "¿Traer {name} de vuelta a {d}?", restore_b: "Se copiará de nuevo a su ruta original, se verificará y se borrará la copia del otro disco.",
   suggest: "Buenas candidatas", suggest_d: "Carpetas grandes que suelen vivir bien en otro disco.", none_suggest: "No se encontraron carpetas grandes típicas para mover.",
   other: "Mover otra carpeta…", move: "Mover", pick_drive: "Mover {name} a otro disco", to: "Disco destino", free: "{size} libres",
-  checking: "Comprobando…", moving: "Moviendo… no cierres SpaceSweep", done: "Movida: {name} ahora está en {target} ({size}).",
+  checking: "Comprobando…", moving: "Moviendo… no cierres SpaceSweep", done: "Movida: {name} ahora está en {target} ({size}). El original sigue guardado.",
+  kept: "El original sigue en {d} ({size}); recomendado hasta el {date}.", kept_ready: "El original sigue en {d} ({size}). Si todo va bien, ya puedes liberarlo.",
+  free_o: "Liberar original", free_t: "¿Liberar el original de {name}?", free_b: "Primero compruebo que la copia en {target} se lee bien y sigue intacta. Después borro para siempre {old} ({size}). Esto no se puede deshacer.",
+  freeing: "Comprobando la copia…", freed: "Liberados {size} en {d}.", best: "Recomendado para esta carpeta: {d}", old_left: "La copia tenía cambios nuevos y es la que volvió. El original antiguo sigue en {path}.",
+  copy_missing: "No se podía leer la copia en {target}, así que volvió el original. Si cambiaste archivos después de mover, esos cambios están en esa copia: revísala antes de borrarla.",
   restored: "{name} volvió a {d}.", leftover: "La carpeta vieja no se pudo borrar del todo; bórrala a mano: {path}",
   no_drive: "No hay otro disco fijo con espacio.", k_ai: "IA", k_dev: "Desarrollo",
   dism: "Almacén de componentes de Windows (WinSxS)",
@@ -29,12 +33,16 @@ Object.assign(I18N.es, { mv: {
 Object.assign(I18N.en, { mv: {
   nav: "Move to another drive", title: "Move to another drive",
   sub: "Moves a heavy folder (AI models, SDKs, build caches…) to another drive and leaves a link in its place: programs still find it at the same path, but it no longer uses C:. Can be undone.",
-  how: "How it works: copies everything to the other drive, checks the copy is identical (files and bytes), and only then swaps the original folder for a link (junction). If anything fails, the original stays untouched. Close the program using the folder before moving it.",
+  how: "How it works: copies everything to the other drive, reads every file back to check it's identical, and only then puts a link (junction) in its place. The original is kept next to it: the space comes back when you press \"Free original\". If anything fails, everything stays as it was. Close the program using the folder before moving it.",
   moved: "Moved folders", none_moved: "You haven't moved any folder yet.", now_at: "Now on", archived: "Archived on", broken: "The link or the copy is gone: check",
   restore: "Bring back", restore_t: "Bring {name} back to {d}?", restore_b: "It's copied back to its original path, verified, and the copy on the other drive is deleted.",
   suggest: "Good candidates", suggest_d: "Big folders that usually live happily on another drive.", none_suggest: "No typical big folders to move were found.",
   other: "Move another folder…", move: "Move", pick_drive: "Move {name} to another drive", to: "Target drive", free: "{size} free",
-  checking: "Checking…", moving: "Moving… don't close SpaceSweep", done: "Moved: {name} now lives in {target} ({size}).",
+  checking: "Checking…", moving: "Moving… don't close SpaceSweep", done: "Moved: {name} now lives in {target} ({size}). The original is still kept.",
+  kept: "The original is still on {d} ({size}); best kept until {date}.", kept_ready: "The original is still on {d} ({size}). If all is well, you can free it now.",
+  free_o: "Free original", free_t: "Free the original of {name}?", free_b: "First I check that the copy in {target} reads well and is intact. Then I permanently delete {old} ({size}). This can't be undone.",
+  freeing: "Checking the copy…", freed: "{size} freed on {d}.", best: "Recommended for this folder: {d}", old_left: "The copy had newer changes, so that's what came back. The older original is still in {path}.",
+  copy_missing: "The copy in {target} couldn't be read, so the original came back. If you changed files after moving, those changes are in that copy: check it before deleting it.",
   restored: "{name} is back on {d}.", leftover: "The old folder couldn't be fully deleted; remove it by hand: {path}",
   no_drive: "No other fixed drive with free space.", k_ai: "AI", k_dev: "Dev",
   dism: "Windows component store (WinSxS)",
@@ -65,10 +73,12 @@ function renderMoveBody() {
   let html = `<div class="card"><div class="row"><h2 class="grow">${icon("disk")}${t("mv.moved")}</h2>
       <button class="btn" data-act="mv-other">${icon("plus")}${t("mv.other")}</button></div>`;
   html += !m.moves ? empty(I18N[S.lang].common.working, "clock") : !m.moves.length ? `<p class="muted">${t("mv.none_moved")}</p>`
-    : `<div class="tbl-wrap"><table><tbody>${m.moves.map((x, i) => `<tr><td><b>${esc(pp(x.src))}</b>
+    : `<div class="tbl-wrap"><table><tbody>${m.moves.map((x, i) => `<tr><td><b style="overflow-wrap:anywhere">${esc(pp(x.src))}</b>
         ${x.app ? `<span class="small muted">${esc(x.app)}</span>` : ""}
         <div class="small muted">${(x.link ? x.linked : true) && x.target_ok ? `${t(x.link ? "mv.now_at" : "mv.archived")} <span class="mono">${esc(x.target)}</span>${x.usb ? ` <span class="badge b-warn">${t("mv.d_usb")}</span>` : ""}`
-          : x.link && x.linked ? `<span class="badge b-danger wrap">${t("mv.target_gone", { d: x.target.slice(0, 2), app: x.app || base(x.src) })}</span>` : `<span class="badge b-danger">${t("mv.broken")}</span>`}</div></td>
+          : x.link && x.linked ? `<span class="badge b-danger wrap">${t("mv.target_gone", { d: x.target.slice(0, 2), app: x.app || base(x.src) })}</span>` : `<span class="badge b-danger">${t("mv.broken")}</span>`}</div>
+        ${x.old_ok ? `<div class="small muted">${t(x.old_ready ? "mv.kept_ready" : "mv.kept", { d: x.src.slice(0, 2), size: size(x.size), date: date(x.keep_until) })}</div>
+          <button class="btn sm ${x.old_ready ? "primary" : ""}" style="margin-top:6px" data-act="mv-free" data-i="${i}">${icon("trash")}${t("mv.free_o")}</button>` : ""}</td>
         <td class="num">${size(x.size)}</td><td class="small">${date(x.time)}</td>
         <td class="act">${openBtn(x.target)}<button class="btn sm" data-act="mv-restore" data-i="${i}">${icon("undo")}${t("mv.restore")}</button></td></tr>`).join("")}</tbody></table></div>`;
   html += `</div><div class="card"><h2>${icon("brain")}${t("mv.suggest")}</h2><p class="lead">${t("mv.suggest_d")}</p>`;
@@ -134,6 +144,7 @@ async function mvShowSafety(src, root) {
   const safer = (v.info.safer || []).map(p => `<button class="btn sm" data-act="mv-safer" data-path="${esc(p)}">${t("mv.safer_btn", { name: base(p) })}</button>`).join("");
   box.innerHTML = `<div class="row" style="margin:10px 0 4px"><span class="badge ${MV_LEVEL[v.level]}">${t("mv.lv_" + v.level)}</span>
       ${v.info.app ? `<span class="small muted">${esc(v.info.app)}</span>` : ""}</div>
+    ${v.best && v.best !== v.drive.letter ? `<p class="small" style="margin:6px 0"><b>${t("mv.best", { d: v.best + ":" })}</b></p>` : ""}
     ${lis ? `<ul class="small" style="margin:6px 0 8px 18px;padding:0;display:grid;gap:4px">${lis}</ul>` : ""}
     ${safer ? `<div class="row" style="gap:6px;flex-wrap:wrap">${safer}</div>` : ""}
     ${v.level === "danger" ? `<label class="row small" style="margin-top:10px"><input type="checkbox" id="mvAck">${t("mv.ack")}</label>` : ""}`;
@@ -174,7 +185,6 @@ async function moveFolder(src) {
     toast(t("mv.done", { name: base(src), target: res.target, size: size(res.size) }));
     const ok = (res.smoke || []).filter(r => r.ok).map(r => r.cmd);
     toast(t("mv.verified", { n: res.checked }) + (ok.length ? " " + t("mv.smoke_ok", { c: ok.join(", ") }) : ""));
-    if (res.leftover) toast(t("mv.leftover", { path: src + ".spacesweep-old" }), true);
     S.mv.drv = null;
     loadDrives();
     moveLoad();
@@ -212,7 +222,25 @@ Object.assign(ACTIONS, {
     if (!ok) return;
     try {
       const res = await runJob(api("move_restore", x.src), $("#mvJob"), t("mv.moving"));
-      if (res) { toast(t("mv.restored", { name: base(x.src), d: x.src.slice(0, 2) })); loadDrives(); moveLoad(); }
+      if (res) {
+        toast(t("mv.restored", { name: base(x.src), d: x.src.slice(0, 2) }));
+        if (res.copy_missing) toast(t("mv.copy_missing", { target: x.target }), true);
+        if (res.old) toast(t("mv.old_left", { path: res.old }), true);
+        loadDrives(); moveLoad();
+      }
+    } catch (e) { fail(e); }
+  },
+  "mv-free": async el => {
+    const x = S.mv.moves[+el.dataset.i];
+    const ok = await modal({ title: t("mv.free_t", { name: base(x.src) }), okClass: "danger", ok: t("mv.free_o"),
+      body: `<p style="overflow-wrap:anywhere">${t("mv.free_b", { target: x.target, old: x.old, size: size(x.size) })}</p>` });
+    if (!ok) return;
+    try {
+      const res = await runJob(api("move_free", x.src), $("#mvJob"), t("mv.freeing"));
+      if (!res) return;
+      toast(t("mv.freed", { size: size(res.freed), d: x.src.slice(0, 2) }));
+      if (res.leftover) toast(t("mv.leftover", { path: res.leftover }), true);
+      loadDrives(); moveLoad();
     } catch (e) { fail(e); }
   },
   "dism-analyze": async () => {

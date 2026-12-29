@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.8.0 — 2026-12-29
+
+- **Temp cleanup no longer touches work in progress.** It used to delete any file older than 1 day inside `%TEMP%`, even in the middle of a project a tool was still using. Now each folder is all or nothing: it goes only if nothing inside changed in 3 days, holds no git repository and no program has it open.
+- **Old Claude sessions** is a new, unchecked item under *Your call*: session folders in `%TEMP%\claude` unchanged for 14 days. The weekly automatic cleanup never includes them.
+- **Move to another drive reads every file back.** Before, it compared a sample. Now each file is read again from the target disk itself, not from Windows' memory, and compared. If the folder changes during the copy, the move stops and nothing is altered.
+- **The original is kept after a move** until you press **Free original**, which first checks that the copy is still readable and intact. We suggest waiting 7 days; nothing is deleted on its own. The space on C: comes back at that point. *Bring back* is instant while the original is there and the copy hasn't changed.
+- **Disks that lost data are called out.** The safety check now counts the times Windows failed to save data on a disk in the last 30 days. Programs and settings are not allowed there; other folders get a warning.
+- **The right disk for each folder:** the dialog recommends an internal SSD for programs, build caches and AI models, and an archive disk for folders untouched for a month.
+
 ## 1.7.0 — 2026-12-07
 
 - **Move to another drive now checks the app keeps working.** Before moving it reads what the folder holds: programs (exe/dll, folders on PATH such as `.cargo\bin` or the Android `platform-tools`), settings files, caches or plain data, and whether a program from it is open. It also reads what the target disk is: a dock/USB disk or internal, SSD or spinning, and how many times it disconnected or was flagged for repair in the last 7 days.

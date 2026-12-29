@@ -9,7 +9,7 @@ settings file it reads when it opens. This module answers, before moving:
 - what the folder holds: programs (exe/dll, PATH entries, services), settings
   files, caches or plain data, and how recently it was used;
 - what the target is: dock/USB or internal, SSD or spinning disk, and whether it
-  disconnected or was flagged for repair in the last 7 days;
+  disconnected or was flagged for repair in the last 7 days, or lost writes in the last 30;
 - a verdict (ok / caution / danger / block), the reasons in plain language, and
   safer sub-folders to move instead (the cache, not the whole tool);
 - quick checks that prove the app still works (``cargo --version``) which
@@ -19,6 +19,7 @@ settings file it reads when it opens. This module answers, before moving:
 import hashlib
 import os
 import random
+import re
 import subprocess
 import time
 
@@ -28,6 +29,10 @@ DAY = 86400
 EXE_EXT = {".exe", ".dll", ".sys", ".node", ".pyd", ".com", ".bat", ".cmd", ".ps1"}
 CONFIG_EXT = {".toml", ".json", ".ini", ".properties", ".xml", ".config", ".yaml", ".yml", ".cfg", ".conf"}
 CONFIG_NAMES = {"credentials", "config", "settings", "env", "gradle.properties", "init.d"}
+AI_EXT = {".gguf", ".safetensors", ".ckpt"}
+AI_MIN = 200 * 1024 * 1024    # a model file; smaller ones are samples or adapters
+COLD_DAYS = 30
+LOST_DAYS = 30
 INSPECT_LIMIT = 300_000       # files walked at most when inspecting a folder
 CACHE_TTL = 900
 SMOKE_TIMEOUT = 60
@@ -70,6 +75,7 @@ def profiles():
         {"path": _home(".m2"), "app": "Maven", "roles": ["config", "cache"], "hot": True,
          "config": ["settings.xml", "settings-security.xml"], "safer": ["repository"]},
         {"path": _home(".m2", "repository"), "app": "Maven", "roles": ["cache"], "hot": True},
+        {"path": _home(".cache", "lm-studio", "models"), "app": "LM Studio", "roles": ["data"], "hot": False},
         {"path": _home(".nuget", "packages"), "app": "NuGet / .NET", "roles": ["cache"], "hot": True},
     ]
 
@@ -111,7 +117,7 @@ def inspect(src, job=None, now=None):
     if hit and time.time() - hit["time"] < CACHE_TTL:
         return hit
     now = now or time.time()
-    exes = files = 0
+    exes = files = models = 0
     size = 0
     newest = 0.0
     for _, fsize, mtime, name in fsutil.walk_files(fsutil.long_path(src), job):
@@ -120,6 +126,8 @@ def inspect(src, job=None, now=None):
         newest = max(newest, mtime)
         if os.path.splitext(name)[1].lower() in EXE_EXT:
             exes += 1
+        if fsize >= AI_MIN and os.path.splitext(name)[1].lower() in AI_EXT:
+            models += 1
         if files >= INSPECT_LIMIT:
             break
     top_config = []
@@ -132,8 +140,8 @@ def inspect(src, job=None, now=None):
         pass
     prof = profile_for(src)
     on_path = [e for e in _path_entries() if _under(e, src)]
-    res = {"src": src, "time": time.time(), "files": files, "size": size, "exes": exes,
-           "used_days": int((now - newest) // DAY) if newest else None,
+    res = {"src": src, "time": time.time(), "files": files, "size": size, "exes": exes, "models": models,
+           "used_days": max(0, int((now - newest) // DAY)) if newest else None,
            "config": ([c for c in prof.get("config", []) if os.path.exists(os.path.join(src, c))] if prof else top_config)[:8],
            "on_path": on_path, "running": _processes_under(src),
            "app": (prof or {}).get("app"), "roles": list((prof or {}).get("roles", [])), "hot": bool((prof or {}).get("hot")),
@@ -181,8 +189,35 @@ ConvertTo-Json -Compress -InputObject @(Get-PhysicalDisk | ForEach-Object { [psc
 """
 
 
+# 50: "Delayed Write Failed" (data the program believed saved never reached the disk). 137/140: NTFS log not flushed.
+LOST_PS = r"""
+$ev=@()
+foreach($p in 'Ntfs','Microsoft-Windows-Ntfs'){ $ev+=Get-WinEvent -FilterHashtable @{LogName='System';ProviderName=$p;Id=50,137,140;StartTime=(Get-Date).AddDays(-%d)} -MaxEvents 500 -ErrorAction SilentlyContinue }
+ConvertTo-Json -InputObject @($ev | ForEach-Object {[pscustomobject]@{time=$_.TimeCreated.ToString('s');msg=$_.Message}}) -Compress
+"""
+
+
+def parse_lost(rows, now=None):
+    """Lost-write events -> {letter: {"lost_writes": n, "lost_days": days since the last one}}. Events without a letter are ignored."""
+    from datetime import datetime
+    now = now or datetime.now()
+    out = {}
+    for r in rows or []:
+        m = re.search(r"\b([A-Z]):", r.get("msg") or "")
+        if not m:
+            continue
+        try:
+            days = max(0, (now - datetime.fromisoformat(r["time"])).days)
+        except (KeyError, ValueError):
+            continue
+        e = out.setdefault(m.group(1), {"lost_writes": 0, "lost_days": days})
+        e["lost_writes"] += 1
+        e["lost_days"] = min(e["lost_days"], days)
+    return out
+
+
 def drives(job=None):
-    """{letter: {usb, media, model, dirty, remounts, repair_requests, fs, free}} for every volume with a letter."""
+    """{letter: {usb, media, model, dirty, remounts, repair_requests, lost_writes, fs, free}} for every volume with a letter."""
     from . import diskrepair, usbdisks
     if job:
         job.update(progress=-1, current="Discos")
@@ -191,6 +226,7 @@ def drives(job=None):
     if job:
         job.update(current="Registro de Windows")
     ntfs = diskrepair.parse_ntfs(usbdisks._ps(diskrepair.NTFS_PS % diskrepair.DAYS, 60) or [])
+    lost = parse_lost(usbdisks._ps(LOST_PS % LOST_DAYS, 60) or [])
     out = {}
     for v in vols:
         letter = (v.get("letter") or "").upper()[:1]
@@ -203,13 +239,39 @@ def drives(job=None):
         out[letter] = {"letter": letter, "usb": bus == "USB", "bus": bus,
                        "media": "ssd" if media == "SSD" else "hdd" if media == "HDD" else "unknown",
                        "model": (v.get("model") or "").strip(), "fs": v.get("fs"), "free": v.get("free"),
-                       "dirty": bool(v.get("dirty")), "remounts": n.get("remounts", 0), "repair_requests": n.get("repair_requests", 0)}
+                       "dirty": bool(v.get("dirty")), "remounts": n.get("remounts", 0), "repair_requests": n.get("repair_requests", 0),
+                       **lost.get(letter, {"lost_writes": 0, "lost_days": None})}
     return out
 
 
 def rank(drive):
     """Lower is better as a home for a moved folder: internal SSD, internal HDD, then USB."""
     return (drive.get("usb", False), drive.get("media") != "ssd", drive.get("media") == "unknown")
+
+
+def tier(info):
+    """fast: programs, build caches and AI models, read all the time or in one go. cold: untouched for a month. any: the rest."""
+    if info.get("hot") or info.get("models") or {"runtime", "config"} & set(info.get("roles") or []):
+        return "fast"
+    return "cold" if (info.get("used_days") or 0) >= COLD_DAYS else "any"
+
+
+def best_drive(info, drive_map, margin=512 * 1024 * 1024):
+    """Letter of the best home for a folder, or None. Cold data goes to slow disks so the SSD stays free for what needs it."""
+    kind = tier(info)
+    src = os.path.splitdrive(info["src"])[0][:1].upper()
+    system = os.environ.get("SystemDrive", "C:")[0].upper()
+    ok = [d for d in drive_map.values()
+          if d["letter"] not in (src, system) and (d.get("fs") or "").upper() == "NTFS" and not d.get("dirty")
+          and not d.get("repair_requests") and (d.get("free") or 0) > info.get("size", 0) + margin]
+    if kind == "cold":
+        def key(d):
+            recent = d.get("lost_writes", 0) and (d.get("lost_days") or 0) < 7
+            return bool(recent), d.get("remounts", 0) >= 2, d.get("media") == "ssd", -(d.get("free") or 0)
+    else:
+        def key(d):
+            return bool(d.get("lost_writes", 0)), *rank(d), -(d.get("free") or 0)
+    return min(ok, key=key)["letter"] if ok else None
 
 
 # ---------------------------------------------------------------- the verdict
@@ -250,6 +312,20 @@ def assess(info, drive):
         up("caution")
         reasons.append(_r("flaky", "{d} se desconectó {n} veces esta semana: mientras esté desconectado, estos archivos no estarán.",
                           "{d} disconnected {n} times this week: while it's gone, these files won't be there.", d=d, n=flaps))
+    if drive.get("lost_writes"):
+        n, ago = drive["lost_writes"], drive.get("lost_days") or 0
+        if {"runtime", "config"} & roles or info.get("on_path"):
+            up("block")
+            reasons.append(_r("lost_runtime",
+                              "Windows no pudo guardar datos en {d} {n} veces en 30 días (la última, hace {ago} días). No es sitio para programas ni configuración: elige otro disco.",
+                              "Windows failed to save data on {d} {n} times in 30 days (last one {ago} days ago). Not a place for programs or settings: pick another disk.",
+                              d=d, n=n, ago=ago))
+        else:
+            up("danger" if ago < 7 else "caution")
+            reasons.append(_r("lost_writes",
+                              "Windows no pudo guardar datos en {d} {n} veces en 30 días (la última, hace {ago} días). La copia se comprueba entera, pero no dejes ahí tu única copia de algo irremplazable.",
+                              "Windows failed to save data on {d} {n} times in 30 days (last one {ago} days ago). The copy is fully checked, but don't keep your only copy of something irreplaceable there.",
+                              d=d, n=n, ago=ago))
     if info.get("running"):
         up("block")
         reasons.append(_r("running", "Está abierto: {p}. Ciérralo antes de mover.", "In use: {p}. Close it before moving.",
@@ -286,6 +362,13 @@ def assess(info, drive):
         reasons.append({"key": "slow",
                         "es": f"{app} la usa en cada compilación o arranque; en {'un disco del dock' if usb else 'un disco mecánico'} irá más lento que en C:.",
                         "en": f"{app} uses it on every build or launch; on {'a dock disk' if usb else 'a spinning disk'} it will be slower than on C:."})
+    elif info.get("models") and (usb or drive.get("media") == "hdd"):
+        up("caution")
+        reasons.append(_r("slow_ai", "Tiene modelos de IA: se leen enteros al cargarlos, así que desde {d} tardarán bastante más que desde un SSD interno.",
+                          "It holds AI models: they are read whole when loaded, so from {d} they take much longer than from an internal SSD.", d=d))
+    if tier(info) == "cold" and drive.get("media") == "ssd" and not usb:
+        reasons.append(_r("cold", "Nadie la toca hace {n} días: un disco de archivo sirve igual y deja {d} para lo que necesita velocidad.",
+                          "Untouched for {n} days: an archive disk does the job and keeps {d} for what needs speed.", n=info["used_days"], d=d))
     if info.get("used_days") is not None and info["used_days"] <= 2 and level in ("ok", "caution"):
         reasons.append(_r("recent", "Se usó hace {n} días.", "Used {n} days ago.", n=info["used_days"]))
     if info.get("safer"):
@@ -303,7 +386,7 @@ def assess(info, drive):
 
 
 def reasons_text(reasons, lang="es"):
-    return " ".join(r[lang] for r in reasons if r["key"] not in ("safer", "prefer", "smoke", "recent"))
+    return " ".join(r[lang] for r in reasons if r["key"] not in ("safer", "prefer", "smoke", "recent", "cold"))
 
 
 def fsutil_pretty(p):
