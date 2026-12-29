@@ -1,9 +1,9 @@
 """Regenerate the README screenshots (docs/screenshots/*.png).
 
 Opens the real app window, drives it through a few pages and captures the
-window with PrintWindow (works for WebView2 content). Simple mode uses made-up
-numbers and cleans nothing; Downloads and Similar photos use generated demo
-files in a temp folder, never your own files.
+window with PrintWindow (works for WebView2 content). Simple mode, Home
+and Cleanup use made-up drives and sizes and clean nothing; Downloads and
+Similar photos use generated demo files in a temp folder, never your own files.
 
     python tools/screenshots.py [--lang es|en] [--theme dark|light] [--only simple]
 """
@@ -81,6 +81,30 @@ def demo_simple():
     found = {"items": items, "total": total, "bin": 730 * mb}
     done = {"items": [{"id": i["id"], "freed": i["size"], "skipped": 0} for i in items], "free_after": drive["free"] + total}
     return drive, found, done
+
+
+def demo_drives():
+    gb = 1024 ** 3
+    rows = [("C", "Windows", 476, 61), ("D", "Games", 1863, 540), ("E", "Photos", 931, 128), ("F", "Backup", 1863, 1210)]
+    return [{"root": f"{c}:\\", "letter": c, "label": label, "fs": "NTFS", "type": "fixed", "system": c == "C",
+             "total": total * gb, "used": (total - free) * gb, "free": free * gb} for c, label, total, free in rows]
+
+
+def demo_cleanup():
+    """What a Cleanup scan returns, with the app's real rules and made-up sizes."""
+    mb = 1024 * 1024
+    sizes = {"user_temp": 412, "nvidia_shader": 1310, "amd_intel_shader": 265, "driver_installers": 890, "crash_dumps": 74, "thumbs": 86,
+             "browser_cache": 1840, "app_cache": 310, "chat_cache": 540, "dev_cache": 920, "recycle_bin": 730}
+    items = []
+    for r in cleanup.RULES:
+        if r["group"] not in ("safe", "review") or r["id"] not in sizes and not r.get("admin"):
+            continue
+        n = sizes.get(r["id"], 0) * mb
+        where = "C:\\$Recycle.Bin" if r["id"] == "recycle_bin" else (cleanup._resolve(r) or [""])[0]
+        items.append({**{k: r.get(k) for k in ("id", "group", "icon", "name", "what", "effect", "tool", "back", "why")},
+                      "admin": r.get("admin", False), "mode": r.get("mode", "contents"), "running": [], "exists": True, "measured": True,
+                      "size": n, "files": n // mb, "paths": [{"path": where, "size": n}] if where else []})
+    return {"items": items, "is_system": True, "free": 61 * 1024 * mb}
 
 
 def _declare():
@@ -174,18 +198,18 @@ def main():
             hwnd = ctypes.windll.user32.FindWindowW(None, "SpaceSweep")
             ctypes.windll.user32.SetForegroundWindow(hwnd)
             drive, found, done = demo_simple()
-            js(f"S.realDrives = S.drives; S.drives = [{json.dumps(drive)}]; S.simple = true; S.si.res = {json.dumps(found)}; renderAll(); go('home');", 1)
+            js(f"S.drives = [{json.dumps(drive)}]; S.simple = true; S.si.res = {json.dumps(found)}; renderAll(); go('home');", 1)
             capture(hwnd, os.path.join(OUT, "simple.png"), js)
             js(f"S.drives[0].free = {done['free_after']}; S.si.res = null; S.si.report = {json.dumps(done)}; renderAll();", 1)
             capture(hwnd, os.path.join(OUT, "simple-done.png"), js)
             if args.only == "simple":
                 return
-            js("S.drives = S.realDrives; S.simple = false; renderAll(); go('home');", 1.5)
+            js(f"S.drives = {json.dumps(demo_drives())}; S.stuck = []; S.simple = false; renderAll(); go('home');", 1.5)
             capture(hwnd, os.path.join(OUT, "home.png"), js)
 
-            js("go('cleanup'); cleanupScan();", 1)
-            until("S.cl.result !== null")
-            js("document.querySelector('.main').scrollTop = 0;", 1)
+            js(f"S.cl.drive = 'C:\\\\'; S.cl.result = {json.dumps(demo_cleanup())}; "
+               "S.cl.sel = new Set(S.cl.result.items.filter(i => i.group === 'safe' && clSelectable(i)).map(i => i.id)); "
+               "renderCleanup(); go('cleanup');", 1)
             capture(hwnd, os.path.join(OUT, "cleanup.png"), js)
 
             js(f"S.dl.folder = {dl!r}; S.dl.res = null; renderDownloads(); go('downloads'); downloadsScan();", 1)
