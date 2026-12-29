@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.0 — 2026-12-29
+
+- **Simple mode**, on by default: one page that says how your PC is doing and one button. It looks for what can be freed, lists it in plain words, and frees it when you press again.
+  - It deletes only what programs **recreate or download again**. Temporary files that can't be recovered, the Recycle Bin and anything of yours are left out. The engine enforces this, not just the page.
+  - *Need more space?* opens the Windows Recycle Bin or its list of programs, where you decide.
+  - The menu has only Home and Activity.
+- **Advanced mode** is everything SpaceSweep already had. The button is at the bottom of the menu, and your choice is remembered.
+- Activity now says when what was cleaned is something programs recreate or download again, instead of just *Can't be recovered*.
+- The make-believe PC test also runs simple mode, and fails if it deletes anything outside its short list.
+
 ## 1.10.0 — 2026-12-29
 
 - **Activity** (new page): everything SpaceSweep deleted, moved or changed, with date, size and files, including what the weekly cleanup and the Downloads rules did on their own. The log starts with this version and stays on your PC.

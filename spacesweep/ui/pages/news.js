@@ -110,7 +110,8 @@ PAGE_ENTER.news = async () => {
 BOOT_HOOKS.push(async () => {
   try {
     const wn = await api("whats_new");
-    if (wn) {
+    if (wn && S.simple) toast(t("si.updated", { v: wn.to }));
+    else if (wn) {
       S.nw.md = await api("changelog");
       const since = changelogSince(S.nw.md, wn.from);
       modal({ title: t("news.updated_t", { v: wn.to }), body: `<p class="muted">${t("news.updated_b", { from: wn.from })}</p><div class="news">${markdown(since)}</div>`,

@@ -32,6 +32,7 @@ HOME = os.path.expanduser("~")
 TEMP = E.get("TEMP") or os.path.join(LOCAL, "Temp")
 AI_TEMP = ("claude",)       # folders in %TEMP% where AI sessions keep their work
 AI_SESSION_DAYS = 14
+SIMPLE_MIN = 1024 * 1024     # simple mode doesn't mention anything smaller
 
 
 def ai_session_units(job=None, now=None):
@@ -97,6 +98,7 @@ RULES = [
          paths=[os.path.join(WIN, "Temp")],
          units=lambda job, now=None: fsutil.stale_units(os.path.join(WIN, "Temp"), 3, job, now=now)),
     dict(id="nvidia_shader", back="rebuild", why="copy", group="safe", icon="gpu",
+         plain=T("Archivos temporales de tus juegos (NVIDIA)", "Temporary files of your games (NVIDIA)"),
          name=T("Caché de shaders de NVIDIA", "NVIDIA shader cache"),
          what=T("Shaders compilados por el driver para tus juegos (los archivos .nvph). Crece sin límite.",
                 "Shaders the driver compiled for your games (.nvph files). Grows without limit."),
@@ -105,6 +107,7 @@ RULES = [
          paths=[os.path.join(LOCAL, "NVIDIA", "DXCache"), os.path.join(LOCAL, "NVIDIA", "GLCache"),
                 os.path.join(E.get("USERPROFILE", HOME), "AppData", "LocalLow", "NVIDIA", "PerDriverVersion", "DXCache")]),
     dict(id="amd_intel_shader", back="rebuild", why="copy", group="safe", icon="gpu",
+         plain=T("Archivos temporales de tus juegos y gráficos", "Temporary files of your games and graphics"),
          name=T("Caché de shaders de AMD / Intel / DirectX", "AMD / Intel / DirectX shader cache"),
          what=T("Lo mismo que el de NVIDIA, para otras tarjetas y para DirectX.",
                 "Same idea as NVIDIA's, for other GPUs and for DirectX itself."),
@@ -113,6 +116,7 @@ RULES = [
                 os.path.join(LOCAL, "AMD", "GLCache"), os.path.join(LOCAL, "AMD", "VkCache"),
                 os.path.join(LOCAL, "Intel", "ShaderCache"), os.path.join(LOCAL, "D3DSCache")]),
     dict(id="driver_installers", back="download", why="internet", group="safe", icon="driver",
+         plain=T("Instaladores de la tarjeta gráfica ya usados", "Graphics card installers already used"),
          name=T("Instaladores de drivers ya usados", "Used driver installers"),
          what=T("Drivers que la app de NVIDIA/AMD descargó y descomprimió (C:\\NVIDIA, C:\\AMD, ota-artifacts).",
                 "Drivers the NVIDIA/AMD app downloaded and unpacked (C:\\NVIDIA, C:\\AMD, ota-artifacts)."),
@@ -122,6 +126,7 @@ RULES = [
                 os.path.join(PDATA, "NVIDIA Corporation", "Downloader"),
                 os.path.join(SYS, "NVIDIA"), os.path.join(SYS, "AMD")]),
     dict(id="update_cache", back="download", why="internet", group="safe", icon="update", admin=True, services=["wuauserv", "bits"],
+         plain=T("Descargas de Windows ya instaladas", "Windows downloads already installed"),
          name=T("Descargas de Windows Update", "Windows Update downloads"),
          what=T("Paquetes de actualizaciones que Windows ya descargó (SoftwareDistribution\\Download).",
                 "Update packages Windows already downloaded (SoftwareDistribution\\Download)."),
@@ -129,6 +134,7 @@ RULES = [
                   "Nothing. A pending update is simply downloaded again."),
          paths=[os.path.join(WIN, "SoftwareDistribution", "Download")]),
     dict(id="delivery_opt", back="download", why="internet", group="safe", icon="update", admin=True, services=["dosvc"],
+         plain=T("Copias de actualizaciones de Windows", "Copies of Windows updates"),
          name=T("Caché de Optimización de entrega", "Delivery Optimization cache"),
          what=T("Copias de actualizaciones que Windows comparte con otras PCs.",
                 "Update copies Windows shares with other PCs."),
@@ -145,6 +151,7 @@ RULES = [
                 os.path.join(PDATA, "Microsoft", "Windows", "WER", "ReportQueue"), os.path.join(LOCAL, "Microsoft", "Windows", "WER"),
                 os.path.join(WIN, "Minidump"), os.path.join(WIN, "LiveKernelReports"), os.path.join(WIN, "MEMORY.DMP")]),
     dict(id="thumbs", back="rebuild", why="copy", group="safe", icon="image",
+         plain=T("Miniaturas de fotos y videos", "Photo and video thumbnails"),
          name=T("Caché de miniaturas", "Thumbnail cache"),
          what=T("Las vistas previas de fotos y videos que muestra el Explorador.",
                 "The photo/video previews File Explorer shows."),
@@ -152,6 +159,7 @@ RULES = [
                   "Explorer recreates them when you open each folder (slightly slower the first time)."),
          paths=[os.path.join(LOCAL, "Microsoft", "Windows", "Explorer", "thumbcache_*.db")]),
     dict(id="browser_cache", back="rebuild", why="copy", group="safe", icon="globe", close=["chrome.exe", "msedge.exe", "brave.exe", "opera.exe", "firefox.exe", "vivaldi.exe"],
+         plain=T("Copias de páginas web que guardó tu navegador", "Copies of web pages your browser saved"),
          name=T("Caché de navegadores", "Browser caches"),
          what=T("Copias de páginas e imágenes de Chrome, Edge, Brave, Opera, Firefox y Vivaldi. No toca contraseñas, historial ni sesiones.",
                 "Saved copies of pages and images from Chrome, Edge, Brave, Opera, Firefox and Vivaldi. Passwords, history and logins are not touched."),
@@ -159,6 +167,7 @@ RULES = [
                   "Pages load a bit slower the first time. Close the browser to free everything."),
          paths=_browser_caches()),
     dict(id="app_cache", back="rebuild", why="copy", group="safe", icon="app", close=["code.exe", "discord.exe"],
+         plain=T("Archivos temporales de Discord y VS Code", "Temporary files of Discord and VS Code"),
          name=T("Caché de VS Code y Discord", "VS Code and Discord caches"),
          what=T("Cachés internas y extensiones .vsix ya instaladas de VS Code; caché de Discord.",
                 "Internal caches and already-installed .vsix extension packages of VS Code; Discord's cache."),
@@ -166,6 +175,7 @@ RULES = [
          paths=[os.path.join(ROAM, "Code", d) for d in ("Cache", "CachedData", "CachedExtensionVSIXs", "Code Cache", "GPUCache", "logs")]
                + [os.path.join(ROAM, "discord", d) for d in ("Cache", "Code Cache", "GPUCache")]),
     dict(id="chat_cache", back="rebuild", why="copy", group="safe", icon="app", close=["ms-teams.exe", "slack.exe", "zoom.exe"],
+         plain=T("Archivos temporales de Teams, Slack y Zoom", "Temporary files of Teams, Slack and Zoom"),
          name=T("Caché de Teams, Slack y Zoom", "Teams, Slack and Zoom caches"),
          what=T("Copias de imágenes, scripts y páginas que estas apps guardan para abrir más rápido. No incluye tus mensajes ni archivos.",
                 "Copies of images, scripts and pages these apps keep to open faster. Your messages and files are not included."),
@@ -176,6 +186,7 @@ RULES = [
                + [os.path.join(ROAM, "Slack", d) for d in ("Cache", "Code Cache", "GPUCache", "Service Worker\\CacheStorage")]
                + [os.path.join(ROAM, "Zoom", "data", "Cache"), os.path.join(ROAM, "Zoom", "logs")]),
     dict(id="dev_cache", back="download", why="internet", group="safe", icon="code",
+         plain=T("Descargas guardadas de programación", "Saved programming downloads"),
          name=T("Cachés de programación (pip, npm, yarn, uv, NuGet, Go)", "Developer caches (pip, npm, yarn, uv, NuGet, Go)"),
          what=T("Paquetes que estas herramientas guardan por si los vuelves a instalar.",
                 "Packages these tools keep in case you install them again."),
@@ -333,7 +344,7 @@ def _shadow_storage():
 
 
 def _measure(rule, drive_root, job):
-    item = {k: rule.get(k) for k in ("id", "group", "icon", "name", "what", "effect", "tool", "back", "why")}
+    item = {k: rule.get(k) for k in ("id", "group", "icon", "name", "what", "effect", "tool", "back", "why", "plain")}
     item.update(admin=rule.get("admin", False), mode=rule.get("mode", "contents"),
                 close=rule.get("close", []), size=0, files=0, paths=[], measured=True)
     mode = item["mode"]
@@ -361,6 +372,30 @@ def _measure(rule, drive_root, job):
         item["size"] += size
         item["files"] += count
     return item
+
+
+def simple_ids():
+    """What simple mode may delete: safe things that recreate themselves or can be downloaded again. Nothing else, ever."""
+    return [r["id"] for r in RULES if r["group"] == "safe" and r.get("back") in ("rebuild", "download")]
+
+
+def simple_scan(job, drive_root=None):
+    drive_root = drive_root or SYS
+    ids, admin, running = simple_ids(), winapi.is_admin(), winapi.running_processes()
+    rules = [r for r in RULES if r["id"] in ids and (admin or not r.get("admin"))]
+    items = []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for i, it in enumerate(pool.map(lambda r: _measure(r, drive_root, job), rules), 1):
+            job.update(progress=i / len(rules))
+            if it["size"] >= SIMPLE_MIN:
+                items.append({**{k: it[k] for k in ("id", "plain", "back", "size", "files")}, "running": sorted(p for p in it["close"] if p in running)})
+    items.sort(key=lambda i: -i["size"])
+    return {"items": items, "total": sum(i["size"] for i in items), "bin": winapi.recycle_bin_info(drive_root)[0]}
+
+
+def simple_clean(job, rule_ids, drive_root=None):
+    allowed = set(simple_ids())
+    return clean(job, [i for i in rule_ids if i in allowed], drive_root or SYS, plain=True)
 
 
 def scan(job, drive_root):
@@ -418,7 +453,7 @@ def preview(job, rule_id, drive_root):
     return {"id": rule_id, "files": trail.deleted, "size": trail.freed, "items": trail.items()}
 
 
-def clean(job, rule_ids, drive_root):
+def clean(job, rule_ids, drive_root, plain=False):
     from . import activity
     rules = {r["id"]: r for r in RULES}
     admin = winapi.is_admin()
@@ -432,7 +467,7 @@ def clean(job, rule_ids, drive_root):
                 continue  # never delete info/never rules, whatever the UI sends
             job.check()
             job.update(current=rule["name"]["es"], progress=(n - 1) / len(rule_ids))
-            entry = {"id": rid, "name": rule["name"], "freed": 0, "deleted": 0, "skipped": 0, "note": None}
+            entry = {"id": rid, "name": rule["plain"] if plain else rule["name"], "freed": 0, "deleted": 0, "skipped": 0, "note": None}
             report.append(entry)
             if rule.get("admin") and not admin:
                 entry["note"] = T("Requiere administrador: se omitió.", "Needs administrator: skipped.")
@@ -460,7 +495,8 @@ def clean(job, rule_ids, drive_root):
             freed = sum(p["freed"] for p in parts)
             share = max(20, activity.SHOWN // len(parts))
             activity.add("clean", drive_root, size=freed, freed=freed, files=sum(p["deleted"] for p in parts), parts=parts, status=status,
-                         items=[i for p in parts for i in trails[p["id"]].items()[:share]], auto=activity.is_auto(job))
+                         items=[i for p in parts for i in trails[p["id"]].items()[:share]], auto=activity.is_auto(job),
+                         comes_back=all(rules[p["id"]].get("back") in ("rebuild", "download") for p in parts))
     job.update(progress=1)
     return {"drive": drive_root, "free_before": free_before, "free_after": winapi.disk_free(drive_root), "items": report}
 

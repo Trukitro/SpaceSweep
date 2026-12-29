@@ -151,7 +151,7 @@ def main():
         try:
             until("typeof S !== 'undefined' && S.drives && S.drives.length > 0")
             time.sleep(3)  # let boot hooks finish ("What's new" dialog, update check) before shooting
-            js(f"S.lang = '{args.lang}'; S.theme = '{args.theme}'; applyTheme(); renderAll(); go('home');", 1.5)
+            js(f"S.simple = false; S.lang = '{args.lang}'; S.theme = '{args.theme}'; applyTheme(); renderAll(); go('home');", 1.5)
             _declare()
             hwnd = ctypes.windll.user32.FindWindowW(None, "SpaceSweep")
             ctypes.windll.user32.SetForegroundWindow(hwnd)

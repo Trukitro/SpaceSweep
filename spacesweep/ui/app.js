@@ -201,10 +201,12 @@ function renderAll() {
   if (PAGE_ENTER[S.page]) PAGE_ENTER[S.page]();
 }
 function go(page) {
+  if (S.simple && page === "cleanup") page = "home";  // low-space notices open Cleanup; simple mode has its own
   S.page = page;
   $$(".nav").forEach(b => b.classList.toggle("active", b.dataset.page === page));
   $$(".page").forEach(p => p.classList.toggle("active", p.id === "page-" + page));
   $(".main").scrollTop = 0;
+  applyMode();
   if (PAGE_ENTER[page]) PAGE_ENTER[page]();
 }
 const PAGE_ENTER = {};
@@ -247,6 +249,7 @@ function driveCard(d) {
       ${S.info.windows && !d.system && d.type !== "network" ? `<span class="grow"></span><button class="btn sm" data-act="dg-off" data-letter="${esc(d.letter)}" title="${esc(t("dg.off"))}">${t("dg.off_short")}</button>` : ""}</div></div>`;
 }
 function renderHome() {
+  if (S.simple) return renderSimpleHome();
   // [page, icon, label key]; descriptions are home.f_<page>
   const feats = [["plan", "check", "plan.nav"], ["cleanup", "sweep", "nav.cleanup"], ["compress", "package", "cmp.nav"], ["projects", "code", "proj.nav"], ["programs", "app", "prog.nav"],
     ["games", "game", "games.nav"], ["devtools", "brain", "dev.nav"], ["duplicates", "copy", "nav.duplicates"],
@@ -844,6 +847,7 @@ async function boot() {
     S.info = await api("info");
     S.lang = S.info.lang;
     S.theme = S.info.theme || "system";
+    S.simple = S.info.mode === "simple";
     applyTheme();
     applyStatic();
     try { setDrives(await api("drives")); } catch (e) { setDrives([]); console.error(e); }

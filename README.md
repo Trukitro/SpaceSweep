@@ -30,6 +30,9 @@ It's a small native window (pywebview + HTML/CSS/JS) on top of a pure-Python eng
 
 ## Features
 
+### Simple mode (default)
+One page, one button. It finds and frees only what programs recreate or download again, explained in plain words. Your files, the Recycle Bin and anything that can't be recovered are left out. **Advanced mode**, at the bottom of the menu, has everything below.
+
 ### Free up space
 - **Free N GB assistant**: tell it how much you need. It builds one plan from every source below, ordered from *nothing lost* to *needs reinstalling*.
 - **Cleanup**: 25+ known space hogs in five groups:

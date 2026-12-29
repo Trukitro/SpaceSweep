@@ -136,6 +136,16 @@ class FakePC(TempCase):
         self.assertEqual({p for p in before if p not in self.snapshot()}, safe)
         self.assertTrue(activity.recent()["entries"][0]["auto"])
 
+    def test_simple_mode_only_deletes_what_comes_back(self):
+        before = self.snapshot()
+        may = {p for r in self.cl.RULES if r["group"] == "safe" and r["back"] != "gone" for p in self.junk[r["id"]]}
+        with self.world(), mock.patch.object(self.cl, "SIMPLE_MIN", 1), mock.patch.object(winapi, "recycle_bin_info", lambda *a: (77, 1)):
+            res = self.cl.simple_scan(Job("t"), self.disk)
+            self.cl.simple_clean(Job("t"), [r["id"] for r in self.cl.RULES], self.disk)  # a page gone wrong asks for everything
+        self.assertEqual({p for p in before if p not in self.snapshot()}, may)
+        self.assertTrue(activity.recent()["entries"][0]["comes_back"])
+        self.assertEqual((sorted(i["id"] for i in res["items"]), res["total"], res["bin"]), (sorted(self.cl.simple_ids()), 100 * len(may), 77))
+
     def test_the_folders_themselves_are_refused(self):
         with mock.patch.object(winapi, "user_folders", lambda: {"documents": os.path.join(self.home, "Documents")}):
             for path in (self.home, os.path.join(self.home, "Documents"), os.path.join(self.home, "AppData", "Local"),
@@ -258,6 +268,22 @@ class Cards(unittest.TestCase):
         self.assertGreater(len(kinds), 20)
         for k in kinds:
             self.assertEqual(len(re.findall(rf"\bk_{k}: ", js)), 2, k)
+
+
+class SimpleMode(TempCase):
+    def test_every_item_has_a_plain_name(self):
+        self.assertEqual([r["id"] for r in cleanup.RULES if r.get("plain")], cleanup.simple_ids())
+        for rid in ("recycle_bin", "user_temp", "crash_dumps", "ai_sessions", "win_installer"):
+            self.assertNotIn(rid, cleanup.simple_ids())
+
+    def test_mode_is_simple_until_changed(self):
+        api = Api()
+        self.assertEqual(api.info()["mode"], "simple")
+        api.save_settings({"mode": "advanced"})
+        self.assertEqual(Api().info()["mode"], "advanced")
+        api.save_settings({"mode": "simple"})
+        api._dock_mode = True
+        self.assertEqual(api.info()["mode"], "advanced")
 
 
 class Recorded(TempCase):

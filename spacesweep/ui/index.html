@@ -52,7 +52,7 @@
 <div class="app">
   <aside class="side">
     <div class="brand"><img src="logo.svg" alt=""><div><b>SpaceSweep</b><small id="version"></small></div></div>
-    <button class="nav active" data-page="home"><svg class="ic"><use href="#i-home"/></svg><span data-t="nav.home"></span></button>
+    <button class="nav active" data-page="home" data-simple><svg class="ic"><use href="#i-home"/></svg><span data-t="nav.home"></span></button>
     <button class="nav" data-page="plan"><svg class="ic"><use href="#i-check"/></svg><span data-t="plan.nav"></span></button>
     <div class="nav-group" data-t="nav.g_free"></div>
     <button class="nav" data-page="cleanup"><svg class="ic"><use href="#i-sweep"/></svg><span data-t="nav.cleanup"></span></button>
@@ -75,10 +75,11 @@
     <button class="nav" data-page="dock"><svg class="ic"><use href="#i-disk"/></svg><span>Dock Lab</span></button>
     <button class="nav" data-page="usb"><svg class="ic"><use href="#i-disk"/></svg><span data-t="usb.nav"></span></button>
     <div class="nav-group" data-t="nav.g_keep"></div>
-    <button class="nav" data-page="activity"><svg class="ic"><use href="#i-undo"/></svg><span data-t="act.nav"></span></button>
+    <button class="nav" data-page="activity" data-simple><svg class="ic"><use href="#i-undo"/></svg><span data-t="act.nav"></span></button>
     <button class="nav" data-page="auto"><svg class="ic"><use href="#i-clock"/></svg><span data-t="auto.nav"></span></button>
     <button class="nav" data-page="news"><svg class="ic"><use href="#i-history"/></svg><span data-t="news.nav"></span></button>
     <div class="side-foot">
+      <button class="btn sm" id="btnMode" data-act="si-mode"></button>
       <div class="admin-pill" id="adminPill"><span class="dot"></span><span id="adminText"></span></div>
       <button class="btn sm hidden" id="btnAdmin"><svg class="ic"><use href="#i-shield"/></svg><span data-t="admin.relaunch"></span></button>
       <div class="seg" id="langSeg"><button data-lang="es">Español</button><button data-lang="en">English</button></div>
@@ -87,6 +88,7 @@
   </aside>
 
   <main class="main">
+    <div class="simple-bar hidden" id="simpleBar"></div>
     <section class="page active" id="page-home"></section>
     <section class="page" id="page-cleanup"></section>
     <section class="page" id="page-explorer"></section>
@@ -115,6 +117,7 @@
 <script src="i18n.js"></script>
 <script src="app.js"></script>
 <script src="pages/activity.js"></script>
+<script src="pages/simple.js"></script>
 <script src="pages/history.js"></script>
 <script src="pages/projects.js"></script>
 <script src="pages/auto.js"></script>

@@ -37,6 +37,7 @@ class Api:
             "lang": lang,
             "theme": settings.get("theme", "system"),
             "check_updates": settings.get("check_updates", True),
+            "mode": "advanced" if self._dock_mode or settings.get("mode") == "advanced" else "simple",
             "folders": winapi.user_folders(),
             "home": os.path.expanduser("~"),
             "native": self._window is not None,
@@ -46,7 +47,7 @@ class Api:
 
     def save_settings(self, data):
         settings = fsutil.load_json("settings.json", {})
-        settings.update({k: v for k, v in (data or {}).items() if k in ("lang", "theme", "check_updates")})
+        settings.update({k: v for k, v in (data or {}).items() if k in ("lang", "theme", "check_updates", "mode")})
         fsutil.save_json("settings.json", settings)
         return settings
 
@@ -135,6 +136,13 @@ class Api:
     def cleanup_preview(self, rule_id, drive_root):
         """The exact files a cleanup row would delete. Read-only."""
         return self._jobs.start("cleanup-preview", cleanup.preview, str(rule_id), drive_root)
+
+    def simple_scan(self):
+        return self._jobs.start("simple-scan", cleanup.simple_scan)
+
+    def simple_run(self, rule_ids):
+        """Simple mode's button. The engine drops anything that isn't on its own short list."""
+        return self._jobs.start("simple-run", cleanup.simple_clean, list(rule_ids))
 
     def disk_scan(self, root):
         return self._jobs.start("disk-scan", scanner.scan, self._folder(root))

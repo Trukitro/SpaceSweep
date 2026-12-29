@@ -262,6 +262,7 @@ def open_in_explorer(path):
 # Windows tools the UI can open for things SpaceSweep deliberately does not do itself.
 TOOLS = {
     "cleanmgr": ["cleanmgr.exe"],
+    "recyclebin": ["explorer.exe", "shell:RecycleBinFolder"],
     "storage": "ms-settings:storagesense",
     "apps": "ms-settings:appsfeatures",
     "protection": ["SystemPropertiesProtection.exe"],
