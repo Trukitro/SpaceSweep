@@ -1,14 +1,16 @@
 """Regenerate the README screenshots (docs/screenshots/*.png).
 
 Opens the real app window, drives it through a few pages and captures the
-window with PrintWindow (works for WebView2 content). Downloads and Similar
-photos use generated demo files in a temp folder, never your own files.
+window with PrintWindow (works for WebView2 content). Simple mode uses made-up
+numbers and cleans nothing; Downloads and Similar photos use generated demo
+files in a temp folder, never your own files.
 
-    python tools/screenshots.py [--lang es|en] [--theme dark|light]
+    python tools/screenshots.py [--lang es|en] [--theme dark|light] [--only simple]
 """
 
 import argparse
 import ctypes
+import json
 import math
 import os
 import shutil
@@ -22,7 +24,7 @@ sys.path.insert(0, ROOT)
 
 import webview  # noqa: E402
 
-from spacesweep import imaging  # noqa: E402
+from spacesweep import cleanup, fsutil, imaging  # noqa: E402
 from spacesweep.__main__ import ui_dir  # noqa: E402
 from spacesweep.api import Api  # noqa: E402
 
@@ -66,6 +68,19 @@ def demo_data(base):
     img("sea-2.png", 360, 240, lambda x, y: tuple(c + 6 for c in sea(x, y)))
     img("forest.png", 360, 240, lambda x, y: (40 + 60 * y, 120 + 90 * math.sin(9 * x), 40))
     return dl, pics
+
+
+def demo_simple():
+    """Made-up results for simple mode, with the app's real wording."""
+    mb = 1024 * 1024
+    sizes = {"browser_cache": 1840, "nvidia_shader": 1310, "dev_cache": 920, "chat_cache": 540, "app_cache": 310, "thumbs": 86}
+    rules = {r["id"]: r for r in cleanup.RULES}
+    items = [{"id": k, "plain": rules[k]["plain"], "back": rules[k]["back"], "size": n * mb, "files": n, "running": []} for k, n in sizes.items()]
+    total = sum(i["size"] for i in items)
+    drive = {"root": "C:\\", "letter": "C", "system": True, "total": 476 * 1024 * mb, "free": 61 * 1024 * mb}
+    found = {"items": items, "total": total, "bin": 730 * mb}
+    done = {"items": [{"id": i["id"], "freed": i["size"], "skipped": 0} for i in items], "free_after": drive["free"] + total}
+    return drive, found, done
 
 
 def _declare():
@@ -126,10 +141,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--lang", default="es")
     ap.add_argument("--theme", default="dark")
+    ap.add_argument("--only", choices=["simple"], help="take only these screenshots")
     args = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     base = tempfile.mkdtemp(prefix="spacesweep-demo-")
     dl, pics = demo_data(base)
+    # Default settings, and your own (such as the last version seen) stay as they are.
+    fsutil.app_data_dir = lambda: base
     api = Api()
     window = webview.create_window("SpaceSweep", os.path.join(ui_dir(), "index.html"), js_api=api, width=W, height=H)
     api._window = window
@@ -155,6 +173,14 @@ def main():
             _declare()
             hwnd = ctypes.windll.user32.FindWindowW(None, "SpaceSweep")
             ctypes.windll.user32.SetForegroundWindow(hwnd)
+            drive, found, done = demo_simple()
+            js(f"S.realDrives = S.drives; S.drives = [{json.dumps(drive)}]; S.simple = true; S.si.res = {json.dumps(found)}; renderAll(); go('home');", 1)
+            capture(hwnd, os.path.join(OUT, "simple.png"), js)
+            js(f"S.drives[0].free = {done['free_after']}; S.si.res = null; S.si.report = {json.dumps(done)}; renderAll();", 1)
+            capture(hwnd, os.path.join(OUT, "simple-done.png"), js)
+            if args.only == "simple":
+                return
+            js("S.drives = S.realDrives; S.simple = false; renderAll(); go('home');", 1.5)
             capture(hwnd, os.path.join(OUT, "home.png"), js)
 
             js("go('cleanup'); cleanupScan();", 1)

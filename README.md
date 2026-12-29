@@ -19,6 +19,15 @@ It's a small native window (pywebview + HTML/CSS/JS) on top of a pure-Python eng
 - **no admin rights** for almost everything;
 - **nothing deleted** without a confirmation that lists exactly what goes.
 
+**Simple mode**, what you see when you open it:
+
+<p align="center">
+  <img src="docs/screenshots/simple.png" alt="Simple mode: what can be freed, in plain words, and one button" width="49%">
+  <img src="docs/screenshots/simple-done.png" alt="Simple mode: the result after freeing space" width="49%">
+</p>
+
+**Advanced mode**, with every tool:
+
 <p align="center">
   <img src="docs/screenshots/home.png" alt="Home: drives and sections" width="49%">
   <img src="docs/screenshots/cleanup.png" alt="Cleanup: every item explained" width="49%">
