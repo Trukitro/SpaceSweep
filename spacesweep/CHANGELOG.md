@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.0 — 2026-12-29
+
+- **Move a big folder, from simple mode.** It finds folders over 1 GB you haven't changed in a while, proposes one at a time with the disk already chosen, and explains it in three lines.
+  - The folder still opens from its usual place. Every file is copied and checked, and the original stays on C: until you have looked and press *Free*. A card on Home reminds you of that last step.
+  - Only disks inside the PC with a clean record are used: no USB disks, none that Windows flagged for repair, that disconnected this week or lost writes this month. If the record can't be read, the disk isn't used.
+  - Folders opened by a task, service or shortcut, tools on PATH, code projects and old builds are left for advanced mode. The engine repeats every check before moving.
+  - A note inside the `SpaceSweep` folder on the other disk says not to delete it.
+- Fixed: an entry could be missing from Activity if another program had the log open while it was being trimmed, and two actions at the same instant could be listed in the wrong order.
+
 ## 2.0.0 — 2026-12-29
 
 - **Simple mode**, on by default: one page that says how your PC is doing and one button. It looks for what can be freed, lists it in plain words, and frees it when you press again.

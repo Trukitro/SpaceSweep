@@ -8,7 +8,7 @@ Object.assign(I18N.es, { act: {
   total: "Acciones", freed: "Espacio liberado", all: "Todo", auto: "Lo que hizo solo", can: "Se puede deshacer",
   auto_b: "Automático", undo: "Deshacer", undo_r: "Devolver de la Papelera", files: "Ver archivos", hide: "Ocultar", n_files: "{n} archivos",
   first: "Se muestran los {n} más grandes de {m}.", undone: "Deshecho el {date}", undone_part: "Deshecho en parte el {date}: {n} no se pudieron devolver",
-  no_undo: "No se puede recuperar", comes_back: "Los programas lo vuelven a crear o a descargar", cancelled: "Cancelado a medias", error: "No se completó",
+  no_undo: "No se puede recuperar", still_there: "La carpeta sigue en el otro disco", comes_back: "Los programas lo vuelven a crear o a descargar", cancelled: "Cancelado a medias", error: "No se completó",
   missing: "{n} no llegaron a la Papelera (no cabían o ese disco no tiene) y no se pueden devolver.",
   ask_t: "¿Deshacer esto?", ask_recycle: "Los archivos vuelven a la carpeta donde estaban. Si ya hay otro con el mismo nombre, no se toca.",
   ask_move: "La carpeta vuelve a su sitio original y se quita la copia del otro disco. Si es grande, puede tardar.",
@@ -39,7 +39,7 @@ Object.assign(I18N.en, { act: {
   total: "Actions", freed: "Space freed", all: "All", auto: "Done on its own", can: "Can be undone",
   auto_b: "Automatic", undo: "Undo", undo_r: "Bring back from the Recycle Bin", files: "Show files", hide: "Hide", n_files: "{n} files",
   first: "Showing the {n} biggest of {m}.", undone: "Undone on {date}", undone_part: "Partly undone on {date}: {n} couldn't be brought back",
-  no_undo: "Can't be recovered", comes_back: "Programs recreate it or download it again", cancelled: "Cancelled halfway", error: "Not completed",
+  no_undo: "Can't be recovered", still_there: "The folder is still on the other disk", comes_back: "Programs recreate it or download it again", cancelled: "Cancelled halfway", error: "Not completed",
   missing: "{n} never reached the Recycle Bin (too big, or that drive has none) and can't be brought back.",
   ask_t: "Undo this?", ask_recycle: "The files return to the folder they were in. If something with the same name is there now, it's left alone.",
   ask_move: "The folder returns to its original place and the copy on the other drive is removed. A big folder may take a while.",
@@ -90,7 +90,7 @@ function actRow(e) {
   if (e.auto) badges.push(`<span class="badge b-info">${t("act.auto_b")}</span>`);
   if (e.status !== "done") badges.push(`<span class="badge b-warn">${t("act." + e.status)}</span>`);
   if (e.undone) badges.push(`<span class="badge b-muted">${t(e.undone.failed ? "act.undone_part" : "act.undone", { date: actWhen(e.undone.time), n: e.undone.failed })}</span>`);
-  else if (["clean", "delete", "bin_empty", "move_free"].includes(e.kind)) badges.push(`<span class="badge b-muted">${t(e.comes_back ? "act.comes_back" : "act.no_undo")}</span>`);
+  else if (["clean", "delete", "bin_empty", "move_free"].includes(e.kind)) badges.push(`<span class="badge b-muted">${t(e.comes_back ? "act.comes_back" : e.kind === "move_free" ? "act.still_there" : "act.no_undo")}</span>`);
   const undo = e.can_undo ? `<button class="btn sm" data-act="act-undo" data-id="${e.id}">${icon("undo")}${t(e.undo_type === "recycle" ? "act.undo_r" : "act.undo")}</button>` : "";
   let html = `<tr><td><b>${t("act.k_" + e.kind, { days: e.days })}</b>
       ${e.subject ? `<div class="path">${esc(pp(e.subject))}${e.target ? " → " + esc(pp(e.target)) : ""}</div>` : ""}

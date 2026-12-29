@@ -173,7 +173,8 @@ def _undo_swap(src, old, target):
     shutil.rmtree(long_path(target), ignore_errors=True)
 
 
-def move(job, src, dest_root, link=True, ack=False, extra=None):
+def move(job, src, dest_root, link=True, ack=False, extra=None, only=None):
+    """only: the remarks (reason keys) accepted without asking; any other stops the move. Simple mode uses it."""
     from . import movesafety
     src = os.path.abspath(src)
     size, files, target = check(src, dest_root, link)
@@ -184,6 +185,8 @@ def move(job, src, dest_root, link=True, ack=False, extra=None):
     verdict = safety(src, dest_root, job, link)
     if verdict["level"] == "block":
         raise ValueError(movesafety.reasons_text(verdict["reasons"]) or "No es seguro mover esta carpeta a ese disco.")
+    if only is not None and not {r["key"] for r in verdict["reasons"]} <= set(only):
+        raise ValueError(movesafety.reasons_text(verdict["reasons"]))
     if verdict["level"] == "danger" and not ack:
         raise ValueError("Confirma que entiendes el riesgo: " + movesafety.reasons_text(verdict["reasons"]))
     smoke = (verdict["info"].get("smoke") or []) if link else []

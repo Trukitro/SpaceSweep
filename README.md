@@ -40,7 +40,7 @@ It's a small native window (pywebview + HTML/CSS/JS) on top of a pure-Python eng
 ## Features
 
 ### Simple mode (default)
-One page, one button. It finds and frees only what programs recreate or download again, explained in plain words. Your files, the Recycle Bin and anything that can't be recovered are left out. **Advanced mode**, at the bottom of the menu, has everything below.
+One page, one button. It finds and frees only what programs recreate or download again, explained in plain words. It can also **move a big folder** to another disk inside the PC: you still open it from the same place, and the original stays until you say so. Cleaning leaves out your files, the Recycle Bin and anything that can't be recovered. **Advanced mode**, at the bottom of the menu, has everything below.
 
 ### Free up space
 - **Free N GB assistant**: tell it how much you need. It builds one plan from every source below, ordered from *nothing lost* to *needs reinstalling*.

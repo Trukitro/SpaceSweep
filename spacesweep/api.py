@@ -144,6 +144,19 @@ class Api:
         """Simple mode's button. The engine drops anything that isn't on its own short list."""
         return self._jobs.start("simple-run", cleanup.simple_clean, list(rule_ids))
 
+    def simple_move_find(self):
+        """Folders simple mode may offer to move, each with its disk already chosen. Read-only."""
+        from . import simplemove
+        return self._jobs.start("simple-move-find", simplemove.propose)
+
+    def simple_move_run(self, src):
+        from . import simplemove
+        return self._start_logged("move", simplemove.run, src, entry=self._moved)
+
+    def simple_move_pending(self):
+        from . import simplemove
+        return simplemove.pending()
+
     def disk_scan(self, root):
         return self._jobs.start("disk-scan", scanner.scan, self._folder(root))
 

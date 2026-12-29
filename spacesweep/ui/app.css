@@ -316,5 +316,6 @@ body.simple #page-home { max-width: 820px; margin: 0 auto; }
 .si-big { font-size: 17px; padding: 14px 30px; margin: 14px auto; }
 .si-list { text-align: left; margin: 12px 0; } .si-list div { display: flex; align-items: center; gap: 12px; padding: 9px 4px; border-bottom: 1px solid var(--line); }
 .si-main .note { text-align: left; } .si-task .cur { display: none; }
+.si-pend { border-color: var(--accent); } .si-pend .row { margin: 12px 0; flex-wrap: wrap; } .si-main .path { margin: 4px 0 12px; }
 .si-promise { display: flex; gap: 8px; justify-content: center; align-items: center; margin: 12px 0 0; }
 .si-more { cursor: default; } .si-more:hover { border-color: var(--line); } .si-more span { display: block; } .si-more .btn { margin-top: 10px; }

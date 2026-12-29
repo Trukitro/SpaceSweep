@@ -175,6 +175,12 @@ class Log(TempCase):
         self.assertEqual(activity.recent()["entries"][0]["id"], last)
         self.assertLess(os.path.getsize(activity._path()), 4000)
 
+    def test_same_instant_and_a_locked_log(self):
+        with mock.patch.object(activity.time, "time", return_value=5.0), mock.patch.object(activity, "MAX_BYTES", 1), \
+                mock.patch.object(activity.os, "replace", side_effect=PermissionError("in use")):
+            ids = [activity.add("clean", str(i)) for i in range(3)]
+        self.assertEqual([e["id"] for e in activity.recent()["entries"]], ids[::-1])
+
     def test_a_full_disk_never_stops_the_work(self):
         with mock.patch("builtins.open", side_effect=OSError("disk full")):
             self.assertTrue(activity.add("clean"))

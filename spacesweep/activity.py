@@ -46,18 +46,26 @@ def _path():
     return os.path.join(fsutil.app_data_dir(), FILE)
 
 
+def _trim(path):
+    try:
+        if os.path.getsize(path) <= MAX_BYTES:
+            return
+        with open(path, encoding="utf-8") as fh:
+            last = fh.readlines()[-KEEP:]
+        while len(last) > 1 and sum(map(len, last)) > MAX_BYTES // 2:
+            last = last[len(last) // 4 or 1:]
+        with open(path + ".tmp", "w", encoding="utf-8") as fh:
+            fh.writelines(last)
+        os.replace(path + ".tmp", path)
+    except (OSError, ValueError):
+        pass  # no log yet, or another program has it open: trim it next time, and still write the new line
+
+
 def _append(obj):
     try:
         with _lock:
             path = _path()
-            if os.path.isfile(path) and os.path.getsize(path) > MAX_BYTES:
-                with open(path, encoding="utf-8") as fh:
-                    last = fh.readlines()[-KEEP:]
-                while len(last) > 1 and sum(map(len, last)) > MAX_BYTES // 2:
-                    last = last[len(last) // 4 or 1:]
-                with open(path + ".tmp", "w", encoding="utf-8") as fh:
-                    fh.writelines(last)
-                os.replace(path + ".tmp", path)
+            _trim(path)
             with open(path, "a", encoding="utf-8") as fh:
                 fh.write(json.dumps(obj, ensure_ascii=False) + "\n")
         return True
@@ -121,7 +129,7 @@ def recent(limit=300):
     """Newest first, without the file lists (detail() has them)."""
     from . import mover
     moves = {os.path.normcase(m["src"]) for m in mover.list_moves()}
-    every = sorted(_read().values(), key=lambda e: -e["time"])
+    every = sorted(reversed(_read().values()), key=lambda e: -e["time"])  # same instant: the last one written goes first
     out = []
     for e in every[:limit]:
         out.append({**{k: v for k, v in e.items() if k not in ("items", "undo")}, "listed": len(e.get("items") or []),

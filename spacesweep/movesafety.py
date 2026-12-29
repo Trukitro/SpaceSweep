@@ -225,8 +225,9 @@ def drives(job=None):
     phys = {p.get("number"): p for p in usbdisks._ps(PHYS_PS, 40) or []}
     if job:
         job.update(current="Registro de Windows")
-    ntfs = diskrepair.parse_ntfs(usbdisks._ps(diskrepair.NTFS_PS % diskrepair.DAYS, 60) or [])
-    lost = parse_lost(usbdisks._ps(LOST_PS % LOST_DAYS, 60) or [])
+    ntfs_rows = usbdisks._ps(diskrepair.NTFS_PS % diskrepair.DAYS, 60)
+    lost_rows = usbdisks._ps(LOST_PS % LOST_DAYS, 60)
+    ntfs, lost = diskrepair.parse_ntfs(ntfs_rows or []), parse_lost(lost_rows)
     out = {}
     for v in vols:
         letter = (v.get("letter") or "").upper()[:1]
@@ -238,6 +239,7 @@ def drives(job=None):
         n = ntfs.get(letter, {})
         out[letter] = {"letter": letter, "usb": bus == "USB", "bus": bus,
                        "media": "ssd" if media == "SSD" else "hdd" if media == "HDD" else "unknown",
+                       "known": ntfs_rows is not None and lost_rows is not None,  # did Windows answer about its record?
                        "model": (v.get("model") or "").strip(), "fs": v.get("fs"), "free": v.get("free"),
                        "dirty": bool(v.get("dirty")), "remounts": n.get("remounts", 0), "repair_requests": n.get("repair_requests", 0),
                        **lost.get(letter, {"lost_writes": 0, "lost_days": None})}
