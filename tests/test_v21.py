@@ -70,6 +70,12 @@ class Proposals(TempCase):
         with mock.patch.dict(os.environ, PATH=tool):
             self.assertEqual(self.propose(), (["videos", "settings"], None))
 
+    def test_untouched_folders_leave_the_ssd_free(self):
+        self.folder("old games", extra=["a.exe", "b.dll", "c.dll"])
+        self.drives = {"D": {**GOOD, "media": "ssd", "free": 900 * GB}, "E": {**GOOD, "letter": "E"}}
+        with self.world():
+            self.assertEqual(simplemove.propose(Job("t"))["items"][0]["dest"], "E")
+
     def test_says_why_there_is_nothing(self):
         self.folder("videos")
         self.refs = False

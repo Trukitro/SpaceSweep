@@ -40,7 +40,8 @@ def _plain(c):
 def _place(c, good, job=None):
     """Letter of the disk for this folder, or None when anything at all would need explaining."""
     info = movesafety.inspect(c["path"], job)
-    letter = movesafety.best_drive({**info, "size": c["size"]}, good, SPARE)
+    cold = {"roles": ["data"], "hot": False} if c["kind"] == "archive" else {}  # untouched: leave the SSD for what needs speed
+    letter = movesafety.best_drive({**info, **cold, "used_days": c["days"], "size": c["size"]}, good, SPARE)
     if not letter or info.get("on_path") or info.get("app"):  # app: a known tool with its own rules
         return None
     reasons = movesafety.assess(info, good[letter])[1]
